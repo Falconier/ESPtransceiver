@@ -11,6 +11,7 @@ ROOT = Path(SPECPATH).parent
 datas = [(str(ROOT / "release" / "esp32-sdr-trx-trx-decim16.bin"), "release")]   # the transceiver firmware the station loads
 datas += collect_data_files("esptool")      # flasher stubs and chip data: the board is loaded through esptool
 datas += collect_data_files("espdr")        # the package's own firmware images and bootloader files
+datas += [(str(p), "thermal-models") for p in (ROOT / "thermal-models").glob("*.json")]   # the boards' thermal models (thermal_tx)
 
 a = Analysis(
     [str(ROOT / "espdr_trx_tk.py")],

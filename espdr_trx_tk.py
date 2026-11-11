@@ -94,6 +94,8 @@ def main():
     p.add_argument("--wpm", type=float, default=12.0, help="sending speed and the decoder's starting speed (default 12)")
     p.add_argument("--lead", type=float, default=2.0, help="lead tone before each message in seconds (default 2)")
     p.add_argument("--call", help="your call sign, for Send ID")
+    p.add_argument("--thermal", choices=("auto", "off"), default="auto",
+                   help="cancel the transmitter's thermal drift with the board's model in thermal-models/ (default auto: on when the board has one)")
     p.add_argument("--monitor-device", help="sound device for the monitor (default: the system's default output)")
     p.add_argument("--accept-licence", action="store_true",
                    help="print espdr-tx's licence notice and record that you accept it (needed once before transmitting)")

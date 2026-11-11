@@ -1,0 +1,51 @@
+08:44:34 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+08:44:34 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+08:44:34 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+08:44:34 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A: loading the transceiver firmware on COM4 (about 8 s) ...
+A: COM4: thermal model S:\Personal_Projects\ESPOlivia\thermal-models\C4-9E-7E-07-44-88.json
+A: COM4: receiving on 2394.250 MHz
+B: loading the transceiver firmware on COM5 (about 8 s) ...
+B: COM5: thermal model S:\Personal_Projects\ESPOlivia\thermal-models\C4-9E-7E-08-6F-10.json
+B: COM5: receiving on 2394.250 MHz
+settling: both boards receive for 180 s
+[   0.5 s] A->B: 120 s carrier, then the ID
+[  10.5 s] A->B on  offset +2071 Hz  58 dB
+[  20.6 s] A->B on  offset +2019 Hz  59 dB
+[  30.6 s] A->B on  offset +2073 Hz  59 dB
+[  40.7 s] A->B on  offset +2086 Hz  58 dB
+[  50.7 s] A->B on  offset +2050 Hz  59 dB
+[  60.7 s] A->B on  offset +1988 Hz  58 dB
+[  70.8 s] A->B on  offset +1951 Hz  59 dB
+[  80.8 s] A->B on  offset +1920 Hz  58 dB
+[  90.8 s] A->B on  offset +1888 Hz  58 dB
+[ 100.9 s] A->B on  offset +1858 Hz  58 dB
+[ 110.9 s] A->B on  offset +1837 Hz  59 dB
+[ 121.0 s] A->B on  offset +1842 Hz  49 dB
+08:49:43 TX: off (finished; underruns 0, tone 700 Hz)
+[ 131.0 s] A->B off offset -541 Hz  26 dB
+[ 141.0 s] A->B off offset -545 Hz  25 dB
+[ 151.1 s] A->B off offset -929 Hz  22 dB
+[ 161.1 s] A->B off offset -1108 Hz  22 dB
+[ 171.1 s] A->B off offset -903 Hz  23 dB
+[ 181.2 s] A->B off offset -533 Hz  24 dB
+  A: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+  A: TX: chip at 41.8 C, thermal correction on (+803 Hz by 30 s)
+[ 189.7 s] A->B: 120 s carrier, then the ID
+[ 191.7 s] A->B on  offset +2247 Hz  58 dB
+[ 201.7 s] A->B on  offset +1945 Hz  58 dB
+[ 211.8 s] A->B on  offset +1782 Hz  58 dB
+[ 221.8 s] A->B on  offset +1669 Hz  59 dB
+[ 231.9 s] A->B on  offset +1612 Hz  59 dB
+[ 241.9 s] A->B on  offset +1569 Hz  59 dB
+[ 251.9 s] A->B on  offset +1536 Hz  59 dB
+[ 262.0 s] A->B on  offset +1510 Hz  58 dB
+[ 272.0 s] A->B on  offset +1491 Hz  59 dB
+[ 282.0 s] A->B on  offset +1481 Hz  58 dB
+[ 292.1 s] A->B on  offset +1493 Hz  59 dB
+[ 302.1 s] A->B on  offset +1521 Hz  59 dB
+[ 312.2 s] A->B on  offset +1566 Hz  54 dB
+08:52:52 TX: off (finished; underruns 0, tone 700 Hz)
+  A: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+  A: TX: chip at 45.7 C, thermal correction on (+324 Hz by 30 s)
+1264 rows -> captures/drift/corrected_A_settled.csv

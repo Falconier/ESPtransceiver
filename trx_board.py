@@ -7,6 +7,7 @@ which Windows' USB serial driver carries without loss.
 Receive: a thread keeps the board streaming (nb.Link.run) and only queues the packets; a second thread does the DSP: conjugate (the
 radio delivers LO minus RF), DC removal, the LO's fine offset, then espdr_fldigi's AFC and USB demodulator, then the CW decoder and
 the speaker monitor. Transmit: the receive stream is stopped, a transmitter session runs on the same link, then receiving resumes.
+The session reads the chip's temperature first and, with a model file for the board, cancels its thermal drift (thermal_tx).
 
 The class offers what espdr_cw_tk.Window uses, so that window can drive it.
 """
@@ -20,6 +21,7 @@ import espdr_fldigi as br
 import hell
 import olivia
 import olivia_rx
+import thermal_tx
 from cw_decoder import CwDecoder
 from espdr import board, nb, txlink, txmodes
 
@@ -86,7 +88,12 @@ class Transceiver:
         t = br.Transmitter.__new__(br.Transmitter)
         t.power_db, t.tone_hz, t.ppm, t.space_hz = self.a.power, self.a.tone, self.a.tx_ppm, 0.0
         t.set_dial(self.dial_mhz * 1e6, self.a.space_shift)
-        t.session = txlink.Session(self.link)
+        self.mac = dict(esp_ports()).get(self.a.port, "")
+        mode = getattr(self.a, "thermal", "auto")
+        params = thermal_tx.load_model(self.mac) if mode == "auto" else None
+        t.session = thermal_tx.ThermalSession(self.link, params, log=self.log.put)
+        if params is not None:
+            self.log.put(f"{self.a.port}: thermal model {thermal_tx.model_path(self.mac)}")
         self.space_hz = t.space_hz
         return t
 
@@ -418,6 +425,18 @@ class Transceiver:
             self.sending = False
             self.hold.clear()
             self.log.put("beacon off")
+
+    def chip_temperature(self):
+        """The chip's temperature in degrees C (pauses receiving for the moment it takes; not while transmitting)."""
+        if self.sending:
+            raise RuntimeError("transmitting")
+        self.hold.set()
+        try:
+            if not self.idle.wait(5.0):
+                raise RuntimeError("the receiver did not stop")
+            return self.tx_obj.session.chip_temperature()
+        finally:
+            self.hold.clear()
 
     def close(self):
         self.stop_beacon()

@@ -115,6 +115,26 @@ in 250 Hz and 16/500 16 tones in 500 Hz, both 31.25 Hz apart with 32 ms symbols.
   finds the tone comb, tracks what drift is left, and decodes each 64-symbol block at the timing and tone alignment that decode best.
   It needs no lead tone itself, so it can also receive other stations.
 
+### Thermal correction (`thermal_tx.py`)
+
+A board's frequency falls by 2.5-4.5 kHz over its first 2-3 minutes of sending, as the chip heats the crystal (one board was
+measured at -1.4 kHz in the first 30 s from 37 C). Every transmission now reads the chip's temperature sensor first and, if the
+board has a model in `thermal-models/<MAC>.json`, takes the predicted drift off every record, using esp32-sdr-trx's thermal model
+(`espdr.thermal`), corrected against the board's idle temperature rather than the crystal's turning point. `--thermal off` turns it
+off; a board without a model is never changed.
+
+Measured on the two boards, 120 s carriers (`captures/drift/before_after.svg`):
+
+| | without correction | with the board's model |
+|---|---|---|
+| board B, from cold | -2520 Hz | -192 Hz (range 478 Hz) |
+| board A, from cold / warm | -3694 Hz / -1861 Hz | -613 Hz / -750 Hz |
+
+What is left: about -350 Hz in board A's first 10 s, which its model misses, and starts colder than the calibration saw (it
+started at 36-43 C). To make a model for a board: `scripts/thermal_series.py` (about 35 minutes, both boards take turns), then
+`scripts/thermal_fit.py SERIES.json --save`. The fit treats the receiving board as drifting too: it reads both chips' temperatures
+throughout and fits both boards together. A run that starts from cold boards would improve the models.
+
 ### Decode (`cw_decoder.py`)
 
 The decoder measures the level at the 700 Hz tone every 5 ms, sets its threshold between a peak tracker and the noise floor, and
@@ -211,6 +231,9 @@ In both, the window works like this:
 | `beacon/` | Standalone CW beacon firmware (`beacon.c`), its firmware-tree patch, build and flash scripts: see [beacon/README.md](beacon/README.md) |
 | `release/` | esp32-sdr-trx v1.0.0-rc4 release files and the decimation-16 receiver image |
 | `scripts/` | Measurement tools: gain keying test, I/Q capture and analysis, USB throughput |
+| `thermal_tx.py`, `thermal-models/` | Thermal drift correction of the transmitter, and the two boards' models |
+| `scripts/thermal_series.py`, `scripts/thermal_fit.py` | Calibration recording (both boards take turns) and the joint fit of their models |
+| `scripts/drift_track.py`, `scripts/drift_chart.py` | Drift recording between the boards (carrier offset 4 times a second) and its chart (SVG) |
 | `SETUP-CHECKLIST.md` | Full setup log with every measurement |
 | `docs/technical-report.html` | Technical report: the chip, the code, the board schematic and the in-chip radio |
 
