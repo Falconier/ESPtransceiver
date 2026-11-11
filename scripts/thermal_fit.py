@@ -17,6 +17,7 @@ t0, the fast rise at key-on), e the same crystal curve at a measured temperature
 (B minus A). Each model's "idle" is the board's median temperature while receiving: thermal_tx corrects against it.
 Prints both models, the fit residual per over, and how far each over's carrier would still move with the correction.
 """
+import glob
 import json
 import os
 import sys
@@ -38,7 +39,8 @@ STARTS = [dict(k=20, t0=45, early_hz=0, early_tau=20), dict(k=-20, t0=45, early_
           dict(k=10, t0=60, early_hz=-1000, early_tau=60)]
 FIXED = dict(k3=0.0, t_inf=58.0, tau_chip=137.0, tau_xtal=0.5, early_cold_c=0.0, fast_hz=0.0, fast_tau=3.0)
 
-files = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--free", "--model")]
+files = [f for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--free", "--model")
+         for f in sorted(glob.glob(a)) or [a]]                   # wildcards too: PowerShell passes them on as they are
 save = "--save" in sys.argv
 evaluate = "--eval" in sys.argv
 holdout = "--holdout" in sys.argv

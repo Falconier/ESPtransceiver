@@ -10,6 +10,6 @@ Needs boards on USB: wait until they are plugged in before starting.
 - [x] **Per-board warm-up pre-compensation** and **die temperature compensation**: done together in `thermal_tx.py` with
   esp32-sdr-trx's thermal model (the firmware already reports the chip's temperature, `TX_OP_TEMP`); models per board in
   `thermal-models/`, see the README. A 2-minute carrier now moves 0.35-0.65 kHz instead of 2.5-4.6 kHz.
-- [ ] **Thermal model, next:** cold starts. Let both boards rest an hour (or unplug them), then
-  `scripts/thermal_series.py captures/thermal/cold_A.json COM4 COM5 "A180/30,A120/0" on` (board A cold; board B the next hour
-  with "B180/30,B120/0"), `scripts/thermal_fit.py --eval` on it, then refit with all recordings.
+- [ ] **Thermal model, next:** cold starts. Let both boards rest an hour (or unplug them for half an hour), then
+  `python scripts/cold_start.py A` (about 7 minutes); board B on another rest with `python scripts/cold_start.py B`. Then refit
+  with every recording (the command is in `scripts/cold_start.py`).
