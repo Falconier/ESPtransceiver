@@ -21,13 +21,6 @@ sys.path.insert(0, ".")
 import espdr_fldigi as br                                        # noqa: E402
 import trx_board                                                 # noqa: E402
 
-out = sys.argv[1]
-port_a = sys.argv[2] if len(sys.argv) > 2 else "COM4"
-port_b = sys.argv[3] if len(sys.argv) > 3 else "COM5"
-on_s = float(sys.argv[4]) if len(sys.argv) > 4 else 180.0
-off_s = float(sys.argv[5]) if len(sys.argv) > 5 else 60.0
-order = sys.argv[6] if len(sys.argv) > 6 else "BBAA"
-settle_s = float(sys.argv[7]) if len(sys.argv) > 7 else 0.0
 TONE = 700.0
 N = 1 << 14                                                      # 0.26 s at 62.5 ksps: 3.8 Hz bins, interpolated
 STEP_S = 0.25
@@ -78,6 +71,13 @@ class Tap:
 
 
 def main():
+    out = sys.argv[1]
+    port_a = sys.argv[2] if len(sys.argv) > 2 else "COM4"
+    port_b = sys.argv[3] if len(sys.argv) > 3 else "COM5"
+    on_s = float(sys.argv[4]) if len(sys.argv) > 4 else 180.0
+    off_s = float(sys.argv[5]) if len(sys.argv) > 5 else 60.0
+    order = sys.argv[6] if len(sys.argv) > 6 else "BBAA"
+    settle_s = float(sys.argv[7]) if len(sys.argv) > 7 else 0.0
     st = {"A": station(port_a), "B": station(port_b)}
     threads = [threading.Thread(target=s.start) for s in st.values()]
     for t in threads:

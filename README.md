@@ -120,20 +120,24 @@ in 250 Hz and 16/500 16 tones in 500 Hz, both 31.25 Hz apart with 32 ms symbols.
 A board's frequency falls by 2.5-4.5 kHz over its first 2-3 minutes of sending, as the chip heats the crystal (one board was
 measured at -1.4 kHz in the first 30 s from 37 C). Every transmission now reads the chip's temperature sensor first and, if the
 board has a model in `thermal-models/<MAC>.json`, takes the predicted drift off every record, using esp32-sdr-trx's thermal model
-(`espdr.thermal`), corrected against the board's idle temperature rather than the crystal's turning point. `--thermal off` turns it
-off; a board without a model is never changed.
+(`espdr.thermal`) plus a fast switch-on term these boards need (a few hundred Hz within 5-10 s of key-on), corrected against the
+board's idle temperature rather than the crystal's turning point. `--thermal off` turns it off; a board without a model is never
+changed.
 
-Measured on the two boards, 120 s carriers (`captures/drift/before_after.svg`):
+Measured on the two boards, how far a 120 s carrier moves (the receiving board's own drift taken out; `captures/thermal/`):
 
 | | without correction | with the board's model |
 |---|---|---|
-| board B, from cold | -2520 Hz | -192 Hz (range 478 Hz) |
-| board A, from cold / warm | -3694 Hz / -1861 Hz | -613 Hz / -750 Hz |
+| board A, from 36.7 C | 4567 Hz | 628 Hz |
+| board B, from 38.2 C | 2517 Hz | 345 Hz |
+| both, 30-60 s overs from 40-42 C | 900-2100 Hz | 90-300 Hz |
 
-What is left: about -350 Hz in board A's first 10 s, which its model misses, and starts colder than the calibration saw (it
-started at 36-43 C). To make a model for a board: `scripts/thermal_series.py` (about 35 minutes, both boards take turns), then
-`scripts/thermal_fit.py SERIES.json --save`. The fit treats the receiving board as drifting too: it reads both chips' temperatures
-throughout and fits both boards together. A run that starts from cold boards would improve the models.
+What is left: starts below about 38 C (the boards idle at 42-43 C) still move 0.6-1.2 kHz; the calibration has no truly cold start
+yet. To make a model for a board: `scripts/thermal_series.py` (about 35 minutes, both boards take turns), then
+`scripts/thermal_fit.py SERIES.json [MORE.json] --save`. The fit treats the receiving board as drifting too: it reads both chips'
+temperatures throughout and fits both boards together. `thermal_series.py ... PLAN on` sends with the correction and records it,
+so a check of the models is calibration data as well; `thermal_fit.py --eval` scores the saved models and `--holdout` checks a fit
+on overs it has not seen.
 
 ### Decode (`cw_decoder.py`)
 

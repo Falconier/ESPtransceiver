@@ -1,14 +1,20 @@
 """Calibration recording for the per-board thermal model: the two boards take turns sending a carrier, the other measures it,
 and both chips' temperatures are read as often as the link allows. scripts/thermal_fit.py fits both boards' models from it.
 
-  python scripts/thermal_series.py OUT.json [PORT_A] [PORT_B]       (default COM4 COM5; about 30 minutes)
+  python scripts/thermal_series.py OUT.json [PORT_A] [PORT_B] [PLAN] [THERMAL]
+      (default COM4 COM5, the plan below (about 30 minutes), thermal off)
+
+PLAN: overs as SENDER SECONDS/REST, comma-separated, e.g. "A180/30,A120/0" (a cold start of board A). THERMAL "on": the boards
+send with their models' correction (thermal_tx), and every over records the model it used, so that thermal_fit.py can add the
+correction back: one run both tests the models and calibrates them.
 
 Every over is a 700 Hz tone on 2394.250 MHz (thermal correction off) and ends with "DE W4DQB/EXP" in CW. The overs vary in
 length and rest so that they start at different temperatures. Start it with cold boards (unplugged or idle for an hour) to
 cover the cold start.
 
 The JSON holds: boards {A, B: {port, mac}}; samples [t, sender, offset Hz] (sender minus receiver, from where it should be);
-temps [t, board, degrees C]; overs [{sender, t_on, t_off, start_c}] (t_off: end of the carrier, before the ID).
+temps [t, board, degrees C]; overs [{sender, t_on, t_off, start_c, model}] (t_off: end of the carrier, before the ID;
+model: the thermal model the sender used, or null).
 """
 import json
 import sys
@@ -24,6 +30,9 @@ ports = {"A": sys.argv[2] if len(sys.argv) > 2 else "COM4", "B": sys.argv[3] if 
 # (sender, carrier seconds, rest after it): short and long overs, short and long rests, so the start temperatures spread
 PLAN = [("B", 120, 20), ("A", 120, 20), ("B", 30, 20), ("A", 30, 20), ("B", 180, 10), ("A", 180, 90),
         ("B", 60, 10), ("A", 60, 120), ("B", 45, 10), ("A", 45, 10), ("B", 240, 10), ("A", 240, 30)]
+if len(sys.argv) > 4:
+    PLAN = [(o[0], float(o[1:].split("/")[0]), float(o.split("/")[1])) for o in sys.argv[4].split(",")]
+THERMAL = sys.argv[5] if len(sys.argv) > 5 else "off"
 RX_TEMP_S = 15.0
 REST_TEMP_S = 5.0
 
@@ -32,7 +41,7 @@ def main():
     st = {}
     for name, port in ports.items():
         s = dt.station(port)
-        s.a.thermal = "off"
+        s.a.thermal = "auto" if THERMAL == "on" else "off"
         st[name] = s
     threads = [threading.Thread(target=s.start) for s in st.values()]
     for t in threads:
@@ -77,11 +86,14 @@ def main():
             if t >= next_temp and t - t_on < on_s - 2:
                 read_temp(rx)
                 next_temp = t + RX_TEMP_S
-        over = {"sender": tx, "t_on": t_on, "t_off": round(t_on + on_s, 2), "start_c": round(st[tx].tx_obj.session.start_c, 2)}
+        session = st[tx].tx_obj.session
+        over = {"sender": tx, "t_on": t_on, "t_off": round(t_on + on_s, 2), "start_c": round(session.start_c, 2),
+                "model": session.params if session.th is not None else None}
         rec["overs"].append(over)
         st[tx].tx_obj.session.start_c = None
         n = sum(1 for s in rec["samples"] if s[1] == tx and t_on <= s[0] <= over["t_off"])
-        print(f"[{now():7.1f} s] over {i + 1}/{len(PLAN)} {tx}->{rx}: {on_s} s from {over['start_c']:.1f} C, {n} readings")
+        print(f"[{now():7.1f} s] over {i + 1}/{len(PLAN)} {tx}->{rx}: {on_s:g} s from {over['start_c']:.1f} C, {n} readings"
+              + (", corrected" if over["model"] else ""))
         end = time.monotonic() + rest
         while True:
             for name in st:

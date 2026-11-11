@@ -1,0 +1,19 @@
+09:17:4609:17:46  TX: spaces go -12000 Hz (the other way would leave the records' reach)TX: spaces go -12000 Hz (the other way would leave the records' reach)
+
+09:17:4609:17:46  TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 HzTX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+
+A (COM4, C4:9E:7E:07:44:88): 35.7 C
+B (COM5, C4:9E:7E:08:6F:10): 34.7 C
+09:19:55 TX: off (finished; underruns 0, tone 700 Hz)
+[  129.0 s] over 1/6 A->B: 120 s from 35.9 C, 477 readings, corrected
+09:23:04 TX: off (finished; underruns 0, tone 700 Hz)
+[  318.0 s] over 2/6 B->A: 120 s from 37.5 C, 477 readings, corrected
+09:25:13 TX: off (finished; underruns 0, tone 700 Hz)
+[  446.9 s] over 3/6 A->B: 60 s from 40.8 C, 238 readings, corrected
+09:26:52 TX: off (finished; underruns 0, tone 700 Hz)
+[  546.1 s] over 4/6 B->A: 60 s from 40.9 C, 238 readings, corrected
+09:28:01 TX: off (finished; underruns 0, tone 700 Hz)
+[  615.1 s] over 5/6 A->B: 30 s from 41.7 C, 119 readings, corrected
+09:29:00 TX: off (finished; underruns 0, tone 700 Hz)
+[  674.1 s] over 6/6 B->A: 30 s from 41.8 C, 119 readings, corrected
+1668 readings, 122 temperatures -> captures/thermal/verify_v2.json
