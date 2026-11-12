@@ -15,7 +15,8 @@ import subprocess
 import sys
 import time
 
-COLD_C = 35.0                                                    # above this the "cold" start is not one (they idle at 42-43 C)
+COLD_C = 37.0                                                    # above this the "cold" start is not one (they sit at 35-36 C
+                                                                 # plugged in and idle, 42-43 C receiving)
 
 board = sys.argv[1].upper() if len(sys.argv) > 1 else ""
 if board not in ("A", "B"):

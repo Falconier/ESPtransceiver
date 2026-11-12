@@ -5,6 +5,8 @@
   --free fast_hz,fast_tau,k3   also fit these (default fast_hz,fast_tau: the fast switch-on term of thermal_tx)
   --holdout                    fit on every other over of each board only, and report the others apart (overfitting check)
   --model exp3                 the empirical model of thermal_tx instead of espdr.thermal's (--free does not apply)
+  --bounds t0=35:70,early_hz=-4000:4000   narrower limits for these parameters (keeps the fit physical)
+  --d-per-file                 one crystal difference per recording instead of one for all (ambient, day to day)
 
 Overs sent with a correction (thermal_series.py ... on) have it added back first, so they count as calibration data too; for
 them, "corrected" in the table is what was measured on the air.
@@ -23,6 +25,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.ndimage import median_filter
 from scipy.optimize import least_squares
 
 sys.path.insert(0, ".")
@@ -39,7 +42,7 @@ STARTS = [dict(k=20, t0=45, early_hz=0, early_tau=20), dict(k=-20, t0=45, early_
           dict(k=10, t0=60, early_hz=-1000, early_tau=60)]
 FIXED = dict(k3=0.0, t_inf=58.0, tau_chip=137.0, tau_xtal=0.5, early_cold_c=0.0, fast_hz=0.0, fast_tau=3.0)
 
-files = [f for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--free", "--model")
+files = [f for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] not in ("--free", "--model", "--bounds")
          for f in sorted(glob.glob(a)) or [a]]                   # wildcards too: PowerShell passes them on as they are
 save = "--save" in sys.argv
 evaluate = "--eval" in sys.argv
@@ -47,6 +50,11 @@ holdout = "--holdout" in sys.argv
 extra = sys.argv[sys.argv.index("--free") + 1].split(",") if "--free" in sys.argv else ["fast_hz", "fast_tau"]
 extra = [n for n in extra if n]
 kind = sys.argv[sys.argv.index("--model") + 1] if "--model" in sys.argv else "physical"
+d_per_file = "--d-per-file" in sys.argv
+if "--bounds" in sys.argv:
+    for item in sys.argv[sys.argv.index("--bounds") + 1].split(","):
+        name, rng = item.split("=")
+        BOUNDS[name] = tuple(float(v) for v in rng.split(":"))
 NAMES = BASE + extra if kind != "exp3" else thermal_tx.EXP3
 if kind == "exp3":
     BOUNDS.update(s1=(-1000, 1000), s2=(-50, 50), a1=(-6000, 6000), a2=(-6000, 6000), a3=(-6000, 6000), b1=(-1500, 1500),
@@ -75,22 +83,29 @@ for fi, path in enumerate(files):
                 tm.append(s + 0.5)
                 fm.append(np.median(f[w]))
         tm, fm = np.array(tm), np.array(fm)
+        # Drop seconds far from the 15 s running median: a stray line at key-on, and the carrier crossing the measurement's
+        # blind spot at DC (+-150 Hz), where it reads another line for several seconds. Drift is smooth on that scale.
+        # "reflect", not "nearest": padding with copies of the first second would let a bad first second outvote the rest.
+        good = np.abs(fm - median_filter(fm, size=15, mode="reflect")) < 400
+        tm, fm = tm[good], fm[good]
         on_air = fm.copy()
         if o.get("model"):                                      # add back what the sender's correction did
             th = IdleThermal(o["start_c"], 1.0, CARRIER, dict(thermal.DEFAULT, **dict(thermal_tx.EXTRA, **o["model"])))
             fm = fm + thermal_tx.error_hz(tm, o["start_c"], th.p, CARRIER) - th.ref_hz
         T = temps[rx]
         trx = np.interp(tm + o["t_on"], T[:, 0], T[:, 1])
-        overs.append(dict(name=f"{fi + 1}:{tx}->{rx} {o['t_off'] - o['t_on']:.0f} s from {o['start_c']:.1f} C", tx=tx, rx=rx,
+        overs.append(dict(dname=f"d{fi + 1}" if d_per_file else "d", name=f"{fi + 1}:{tx}->{rx} {o['t_off'] - o['t_on']:.0f} s from {o['start_c']:.1f} C", tx=tx, rx=rx,
                           Ts=o["start_c"], t=tm, f=fm, trx=trx, on_air=on_air if o.get("model") else None))
 print(f"{len(overs)} overs, {sum(len(o['t']) for o in overs)} one-second points")
 
-free = [f"{b}_{n}" for b in "AB" for n in NAMES] + ["d"]
+DN = sorted({o["dname"] for o in overs}, key=lambda n: (len(n), n))
+free = [f"{b}_{n}" for b in "AB" for n in NAMES] + DN
 for b in "AB":                                                  # every other over of each board is held out with --holdout
     for i, o in enumerate([o for o in overs if o["tx"] == b]):
         o["held"] = holdout and i % 2 == 1
 train = [o for o in overs if not o["held"]]
-idle = {b: float(np.median(np.concatenate([o["trx"] for o in overs if o["rx"] == b]))) for b in "AB"}   # where it sits receiving
+idle = {b: float(np.median(np.concatenate([o["trx"] for o in overs if o["rx"] == b]))) if any(o["rx"] == b for o in overs)
+        else FIXED.get("idle", 42.0) for b in "AB"}               # where it sits receiving (a board that never received: 42 C)
 
 
 def board_params(x, b):
@@ -107,7 +122,7 @@ def static(T, p):
 
 def predict(x, o):
     ps, pr = board_params(x, o["tx"]), board_params(x, o["rx"])
-    d = x[free.index("d")] * (1 if o["tx"] == "B" else -1)
+    d = x[free.index(o["dname"])] * (1 if o["tx"] == "B" else -1)
     return d + thermal_tx.error_hz(o["t"], o["Ts"], ps, CARRIER) - static(o["trx"], pr)
 
 
@@ -115,38 +130,38 @@ def resid(x):
     return np.concatenate([o["f"] - predict(x, o) for o in train])
 
 
-lo = [BOUNDS.get(n.split("_", 1)[-1], (-30000, 30000))[0] if n != "d" else -30000 for n in free]
-hi = [BOUNDS.get(n.split("_", 1)[-1], (-30000, 30000))[1] if n != "d" else 30000 for n in free]
+lo = [BOUNDS.get(n.split("_", 1)[-1], (-30000, 30000))[0] if n not in DN else -30000 for n in free]
+hi = [BOUNDS.get(n.split("_", 1)[-1], (-30000, 30000))[1] if n not in DN else 30000 for n in free]
 best = None
 if evaluate:                                                    # the saved models as they are; only d is fitted
     saved = {b: thermal_tx.load_model(macs[b]) for b in "AB"}
     kind = saved["A"].get("kind", "physical")
     if kind == "exp3":
         NAMES = thermal_tx.EXP3
-        free = [f"{b}_{n}" for b in "AB" for n in NAMES] + ["d"]
+        free = [f"{b}_{n}" for b in "AB" for n in NAMES] + DN
     idle = {b: saved[b]["idle"] for b in "AB"}
-    x0 = np.array([saved[n.split("_", 1)[0]][n.split("_", 1)[1]] if n != "d" else 0.0 for n in free])
-    k = free.index("d")
+    x0 = np.array([saved[n.split("_", 1)[0]][n.split("_", 1)[1]] if n not in DN else 0.0 for n in free])
+    k = [free.index(n) for n in DN]
 
     def resid_d(v):
-        x0[k] = v[0]
+        x0[k] = v
         return resid(x0)
-    least_squares(resid_d, [float(np.median(np.concatenate([o["f"] * (1 if o["tx"] == "B" else -1) for o in overs])))])
+    least_squares(resid_d, [float(np.median(np.concatenate([o["f"] * (1 if o["tx"] == "B" else -1) for o in overs])))] * len(DN))
     best = type("Fit", (), {"x": x0})
 for sa in STARTS if not evaluate else []:
     for sb in STARTS:
         x0 = []
         for n in free:
-            if n == "d":
+            if n in DN:
                 x0.append(float(np.median(np.concatenate([o["f"] * (1 if o["tx"] == "B" else -1) for o in overs]))))
             else:
                 b, name = n.split("_", 1)
                 x0.append((sa if b == "A" else sb).get(name, dict(FIXED, fast_hz=-300.0).get(name, thermal.DEFAULT.get(name, 0.0))))
-        sol = least_squares(resid, np.clip(x0, lo, hi), bounds=(lo, hi), x_scale="jac")
+        sol = least_squares(resid, np.clip(x0, np.array(lo) + 1e-9, np.array(hi) - 1e-9), bounds=(lo, hi), x_scale="jac")
         if best is None or sol.cost < best.cost:
             best = sol
 x = best.x
-print(f"crystal difference B - A: {x[free.index('d')]:+.0f} Hz")
+print("crystal difference B - A: " + ", ".join(f"{n} {x[free.index(n)]:+.0f} Hz" for n in DN))
 models = {}
 for b in "AB":
     p = board_params(x, b)

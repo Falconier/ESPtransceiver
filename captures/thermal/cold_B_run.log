@@ -1,0 +1,24 @@
+cold start of board B: B180/30,B120/0 with the correction on -> captures/thermal/cold_B_20261111-1210.json
+12:10:06 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+12:10:06 12:10:06TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz 
+TX: spaces go -12000 Hz (the other way would leave the records' reach)
+12:10:06 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A (COM4, C4:9E:7E:07:44:88): 35.4 C
+B (COM5, C4:9E:7E:08:6F:10): 35.8 C
+12:13:15 TX: off (finished; underruns 0, tone 700 Hz)
+[  189.1 s] over 1/2 B->A: 180 s from 35.9 C, 716 readings, corrected
+12:15:54 TX: off (finished; underruns 0, tone 700 Hz)
+[  348.1 s] over 2/2 B->A: 120 s from 46.1 C, 477 readings, corrected
+1193 readings, 38 temperatures -> captures/thermal/cold_B_20261111-1210.json
+
+board B started at 35.9 C
+2 overs, 298 one-second points
+crystal difference B - A: -3727 Hz
+board A (C4:9E:7E:07:44:88): k 19, t0 52.4, t_inf 41.7, tau_chip 49.5, early_hz -3.35e+03, early_tau 200, fast_hz -867, fast_tau 8.73
+board B (C4:9E:7E:08:6F:10): k 16.1, t0 52.3, t_inf 49.4, tau_chip 109, early_hz 188, early_tau 17.4, fast_hz -546, fast_tau 5.52
+
+over                                 moved  fit rms  still moves  on the air
+1:B->A 180 s from 35.9 C              4330      288          936         936
+1:B->A 120 s from 46.1 C               652      211          177         177
+
+all: residual 260 Hz rms; still moves, median: fitted 557 Hz
