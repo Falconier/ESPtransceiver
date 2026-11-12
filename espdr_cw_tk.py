@@ -288,6 +288,18 @@ class Window:
             self.beacon_btn = ttk.Button(brow, text="Start beacon", command=self.toggle_beacon)
             self.beacon_btn.pack(side="left", padx=12)
 
+        self.net_label = None
+        if hasattr(radio, "net"):                        # the per-board station: net receive and transmit onto the station heard
+            nrow = ttk.Frame(txf)
+            nrow.pack(fill="x", padx=4, pady=(0, 4))
+            self.auto_net = tk.BooleanVar(value=radio.auto_net)
+            ttk.Checkbutton(nrow, text="Auto net", variable=self.auto_net,
+                            command=lambda: setattr(radio, "auto_net", self.auto_net.get())).pack(side="left")
+            ttk.Button(nrow, text="Net now", command=lambda: self.say(radio.net() or "")).pack(side="left", padx=(12, 4))
+            ttk.Button(nrow, text="Clear net", command=lambda: self.say(radio.clear_net() or "")).pack(side="left")
+            self.net_label = ttk.Label(nrow, text="", foreground="gray40")
+            self.net_label.pack(side="left", padx=12)
+
         self.status = ttk.Label(root, text="starting ...", relief="sunken", anchor="w")
         self.status.pack(fill="x", side="bottom")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -563,6 +575,10 @@ class Window:
             on = r.beacon_stop is not None
             self.beacon_btn.configure(text="Stop beacon" if on else "Start beacon",
                                       state="normal" if on or (r.tx and not r.sending) else "disabled")
+        if self.net_label is not None:
+            heard = r.heard_hz()
+            self.net_label.configure(text=f"net {r.net_hz:+.0f} Hz   station heard "
+                                          + (f"{heard:+.0f} Hz off" if heard is not None else "-"))
         d = r.decoder
         self.keylight.itemconfigure(self.keydot, fill="#f59e0b" if d.key else "gray70")
         afc = r.rx.afc if r.rx else None

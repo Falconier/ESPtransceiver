@@ -105,6 +105,8 @@ class RxAfc:
         self.locked = False
         self.track_miss = 0     # spectra since the locked carrier was last seen near its frequency
         self.track_level = 0.0  # recent strength of the tracked carrier (plain power)
+        self.level = 0.0        # the tracked carrier's power in the last spectrum, and that spectrum's floor (0 when not seen)
+        self.floor = 1.0
         self.peak = 0.0         # strongest recent ratio: only signals within 12 dB of it steer (not CW spaces, see --space-shift)
         # Hold after lock (multi-tone modes such as Olivia): lock on the first carrier (the lead tone), then stop steering, which
         # would chase the changing tones; the mode's receiver follows the drift. After ~3 s without a signal, unlock again.
@@ -189,6 +191,7 @@ class RxAfc:
         # track_level is the tracked carrier's recent strength: only something comparable takes over (not a CW space, which the
         # transmitter moves 12 kHz away at -18 dB, nor a weak line), and while the carrier is there only something 10 dB stronger.
         floor = np.median(p[self.band]) + 1e-30
+        self.level, self.floor = 0.0, floor
         away = self.band & ~leak
         clear = away & ~comb
         kp = int(np.flatnonzero(clear)[np.argmax(p[clear])])
@@ -209,6 +212,7 @@ class RxAfc:
             near_floor = max(floor, float(np.median(p[near]))) if near.any() else floor
             if kn is not None and p[kn] > max((100 if comb[kn] else self.track_ratio) * near_floor, self.track_level / 30):
                 self.track_level = max(float(p[kn]), self.track_level * 0.98)
+                self.level = float(p[kn])
                 if strong and p[kp] > 10 * self.track_level and abs(self.f[kp] - self.f[kn]) > 400:
                     self._lock(p, kp)                      # a carrier 10 dB stronger elsewhere: go there
                 else:
@@ -232,6 +236,7 @@ class RxAfc:
 
     def _lock(self, p, k):
         self.shift, self.locked, self.track_miss, self.track_level = self._peak_hz(p, k) - self.target, True, 0, float(p[k])
+        self.level = float(p[k])
 
     def process(self, z):
         self.buf = np.concatenate([self.buf, z])
@@ -494,8 +499,10 @@ class Transmitter:
         offset = want - real_lo
         reach = txmodes.MAX_Q4 * txmodes.Q4_HZ
 
-        def fits(shift):                       # marks (tone 200..3000 Hz) and spaces must stay inside what a record can carry
-            return all(abs(offset + t + s) <= reach for t in (200, 3000) for s in (0, shift))
+        tones = (self.tone_hz,) if getattr(self, "tone_hz", None) else (200, 3000)   # the keyer's tone, or any audio tone
+
+        def fits(shift):                       # marks and spaces must stay inside what a record can carry
+            return all(abs(offset + t + s) <= reach for t in tones for s in (0, shift))
 
         # The PLL can put the LO up to ~15 kHz from the dial (2394.250: 14.6 kHz below), so try the shift both ways.
         space = next((s for s in (space_hz, -space_hz) if fits(s)), None) if space_hz else 0.0

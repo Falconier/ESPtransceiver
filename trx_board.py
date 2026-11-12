@@ -9,8 +9,16 @@ radio delivers LO minus RF), DC removal, the LO's fine offset, then espdr_fldigi
 the speaker monitor. Transmit: the receive stream is stopped, a transmitter session runs on the same link, then receiving resumes.
 The session reads the chip's temperature first and, with a model file for the board, cancels its thermal drift (thermal_tx).
 
+Net: while the AFC is locked on a station, where it was heard is kept (its offset from where it would be with both crystals
+exact: the other board's error minus this one's). net() moves this station's receive and transmit together by that much, like
+tuning a VFO onto the station, so the reply goes out where the other station listens and this board's crystal error cancels. With
+auto net on, that happens at the start of each transmission (not a beacon's) when a station was heard in the last 30 s at least
+1 kHz off. Only the station that nets moves: the other then hears it within its drift (a few hundred Hz) and stays, so two
+stations meet in one exchange instead of chasing each other's drift.
+
 The class offers what espdr_cw_tk.Window uses, so that window can drive it.
 """
+import collections
 import queue
 import threading
 import time
@@ -28,6 +36,12 @@ from espdr import board, nb, txlink, txmodes
 DECIM = 16
 DC_TAU_S = 0.5
 BAND_MHZ = (2300.005, 2449.995)
+NET_MAX_AGE_S = 30.0     # net only on a station heard within this long
+NET_SPAN_S = 2.0         # ... at the median of where it was in the last 2 s it was heard
+NET_MIN_S = 1.0          # ... after it was heard for at least 1 s
+NET_EDGE_HZ = 500.0      # what a netted transmission keeps free of the records' reach (the thermal correction shares the rest)
+NET_DEADBAND_HZ = 1000.0 # auto net leaves a station closer than this alone: that much is drift between overs (the AFC follows
+                         # it), and netting on it would only walk the frequency, both stations chasing each other's residual
 
 
 def esp_ports():
@@ -61,6 +75,9 @@ class Transceiver:
         self.hell_rx = hell.HellRx(rate=br.AUDIO_RATE, tone=args.tone, emit=self.hell_cols.put)
         self.olivia_rx = None                    # olivia_rx.OliviaRx in the Olivia modes
         self.beacon_stop = None                  # threading.Event while a beacon runs
+        self.net_hz = 0.0                        # receive and transmit moved this far from the dial (net)
+        self.auto_net = getattr(args, "net", "off") == "auto"
+        self.heard = collections.deque(maxlen=400)   # (time, Hz off) while the AFC is locked on a station
 
     # -- start
     def start(self):
@@ -113,8 +130,6 @@ class Transceiver:
                 lo = nb.configure_receiver(self.link, int(round(freq / (1 + a.rx_ppm * 1e-6))), DECIM, nb.FORMATS["cs8"],
                                            getattr(a, "rx_shift", 4), a.rx_gain)
                 self.fine_hz = lo * (1 + a.rx_ppm * 1e-6) - freq
-                if self.afc is not None:
-                    self.afc.dc_hz = self.fine_hz        # the DSP thread moves DC by the fine offset: the LO leakage sits there
                 self.link.run(0, lambda h, p: self._queue(p, h["format"]),
                               stop_flag=lambda: self.stopping.is_set() or self.hold.is_set() or self.restart)
             except Exception as e:                               # noqa: BLE001 - keep receiving; shown in the window
@@ -139,7 +154,8 @@ class Transceiver:
                 continue
             while len(parts) < 40 and not self.packets.empty():     # batch up to ~80 ms
                 parts.append(self.packets.get_nowait())
-            fine = parts[-1][2]
+            fine = parts[-1][2] - self.net_hz                 # the LO's fine offset, and the net: the dial moves by net_hz
+            self.afc.dc_hz = fine                             # the LO leakage (DC before this mixing) ends up there
             z = np.concatenate([self._iq(p, f) for p, f, _ in parts])
             z = np.conj(z)
             m = z.mean()
@@ -151,6 +167,16 @@ class Transceiver:
                 phase = (phase + w * len(z)) % (2 * np.pi)
             zc = self.afc.process(z)
             audio = self.demod.process(zc)
+            if self.afc.locked and not self.sending:
+                off = self.afc.shift
+                orx = self.olivia_rx
+                if self.mode.startswith("olivia-") and orx is not None:
+                    if not orx.locked:
+                        off = None
+                    else:
+                        off += orx.df                         # the Olivia receiver's own correction on top of the AFC's
+                if off is not None:
+                    self.heard.append((time.monotonic(), off, self.afc.level / self.afc.floor))
             if self.mode == "hell":
                 self.hell_rx.process(audio)
             elif self.mode.startswith("olivia-"):
@@ -211,14 +237,74 @@ class Transceiver:
             self.space_hz = self.tx_obj.space_hz
             self.afc.reset()
         self.dial_mhz = mhz
+        self.net_hz = 0.0                                # a new frequency, a new station: the net starts over
+        self.heard.clear()
         self.restart = True
         return None
+
+    # -- net (receive and transmit onto the station heard)
+    def heard_hz(self):
+        """Where the station last heard is against this station's (netted) dial, in Hz, or None: not heard for at least
+        NET_MIN_S within the last NET_MAX_AGE_S."""
+        h = list(self.heard)
+        if not h or time.monotonic() - h[-1][0] > NET_MAX_AGE_S:
+            return None
+        t_last = h[-1][0]
+        run = [(t, f) for t, f, _ in h if t >= t_last - NET_SPAN_S]
+        if run[-1][0] - run[0][0] < NET_MIN_S:
+            return None
+        return float(np.median([f for _, f in run]))
+
+    def _net_limits(self):
+        """How far the net may go each way: the transmitted tone must stay inside the records' reach (NET_EDGE_HZ to spare)."""
+        t = self.tx_obj
+        reach = txmodes.MAX_Q4 * txmodes.Q4_HZ - NET_EDGE_HZ
+        half = olivia.Mode(self.mode.split("-", 1)[1], center=self.a.tone).bw / 2 if self.mode.startswith("olivia-") else 0.0
+        mark = t.offset_hz - self.net_hz + self.a.tone              # where the tone would sit without any net
+        return -reach - (mark - half), reach - (mark + half)
+
+    def set_net(self, hz):
+        """Moves receive and transmit to `hz` from the dial (clamped to what the transmitter reaches). Returns a note or None."""
+        if self.sending:
+            return "wait until the transmission ends"
+        lo, hi = self._net_limits()
+        want = hz
+        hz = float(min(max(hz, lo), hi))
+        try:
+            self.tx_obj.set_dial(self.dial_mhz * 1e6 + hz, abs(self.space_hz) or self.a.space_shift)
+        except ValueError as e:
+            return f"net {want:+.0f} Hz: {e}"
+        self.space_hz = self.tx_obj.space_hz
+        moved = hz - self.net_hz
+        self.net_hz = hz
+        self.heard.clear()
+        self.afc.reset()
+        self.log.put(f"net {hz:+.0f} Hz ({moved:+.0f} Hz)" + (f"; {want:+.0f} Hz is past the transmitter's reach" if hz != want else ""))
+        return None
+
+    def net(self):
+        """Nets on the station heard last (see heard_hz). Returns a note or None."""
+        off = self.heard_hz()
+        if off is None:
+            return "no station heard in the last %.0f s" % NET_MAX_AGE_S
+        return self.set_net(self.net_hz + off)
+
+    def clear_net(self):
+        return self.set_net(0.0)
+
+    def _auto_net(self):
+        off = self.heard_hz()
+        if self.auto_net and off is not None and abs(off) >= NET_DEADBAND_HZ:
+            note = self.net()
+            if note:
+                self.log.put(note)
 
     def send(self, text, wpm, lead_s, shift_spaces):
         if not self.ready:
             return "not ready"
         if self.sending:
             return "already transmitting"
+        self._auto_net()
         self.sending = True
         threading.Thread(target=self._send, args=(text, wpm, lead_s, shift_spaces), daemon=True).start()
         return None
@@ -244,7 +330,7 @@ class Transceiver:
                 raise RuntimeError("the receiver did not stop")
             self.tx_obj.space_hz = self.space_hz if shift_spaces else 0.0
             what = (f"Feld Hell {text!r}" if hell_mode else f"{text!r} at {wpm:g} WPM") if text else f"{lead_s:g} s tone"
-            self.log.put(f"TX {self.dial_mhz:.3f} MHz: {what}")
+            self.log.put(f"TX {self.dial_mhz:.3f} MHz{self._net_note()}: {what}")
             self.tx_obj.transmit((audio[i:i + 160] for i in range(0, len(audio), 160)), threading.Event())
         except Exception as e:                                   # noqa: BLE001 - shown in the window
             self.log.put(f"transmit failed: {e}")
@@ -269,7 +355,7 @@ class Transceiver:
             if not self.idle.wait(5.0):
                 raise RuntimeError("the receiver did not stop")
             what = f"Olivia {name} {text!r}, {len(recs) / br.TX_RATE:.1f} s" if text else f"{lead_s or 2.0:g} s tone"
-            self.log.put(f"TX {self.dial_mhz:.3f} MHz: {what}")
+            self.log.put(f"TX {self.dial_mhz:.3f} MHz{self._net_note()}: {what}")
             s = t.session
             s.configure(t.lo_hz, br.TX_RATE, limit_s=600)
             s.begin(expect_word=txlink.lo_word(t.lo_hz))
@@ -297,6 +383,7 @@ class Transceiver:
             return "already transmitting"
         if not self.mode.startswith("olivia-"):
             return "live transmit is for the Olivia modes"
+        self._auto_net()
         self.sending = True
         self.live_lock = threading.Lock()
         self.live_text, self.live_base, self.live_sent = "", 0, 0
@@ -337,7 +424,7 @@ class Transceiver:
             self.hold.set()
             if not self.idle.wait(5.0):
                 raise RuntimeError("the receiver did not stop")
-            self.log.put(f"TX {self.dial_mhz:.3f} MHz: Olivia {name}, live (RX or Ctrl+R ends, Esc aborts)")
+            self.log.put(f"TX {self.dial_mhz:.3f} MHz{self._net_note()}: Olivia {name}, live (RX or Ctrl+R ends, Esc aborts)")
             s = t.session
             s.configure(t.lo_hz, br.TX_RATE, limit_s=600)
             s.begin(expect_word=txlink.lo_word(t.lo_hz))
@@ -369,6 +456,9 @@ class Transceiver:
             self.afc.reset()
             self.sending = False
             self.hold.clear()
+
+    def _net_note(self):
+        return f" net {self.net_hz:+.0f} Hz" if self.net_hz else ""
 
     # -- CW beacon
     def beacon_cycle(self, text, wpm, period_s, rate=None):

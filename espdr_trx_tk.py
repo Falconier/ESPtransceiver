@@ -96,6 +96,8 @@ def main():
     p.add_argument("--call", help="your call sign, for Send ID")
     p.add_argument("--thermal", choices=("auto", "off"), default="auto",
                    help="cancel the transmitter's thermal drift with the board's model in thermal-models/ (default auto: on when the board has one)")
+    p.add_argument("--net", choices=("auto", "off"), default="off",
+                   help="auto net: at each transmission, move receive and transmit onto the station last heard (default off; also in the window)")
     p.add_argument("--monitor-device", help="sound device for the monitor (default: the system's default output)")
     p.add_argument("--accept-licence", action="store_true",
                    help="print espdr-tx's licence notice and record that you accept it (needed once before transmitting)")
