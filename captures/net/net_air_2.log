@@ -1,0 +1,50 @@
+17:04:10 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:04:10 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+17:04:10 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:04:10 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+17:04:13 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:04:13 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+17:04:13 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:04:13 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A nets onto B:
+17:04:29 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  -4669 Hz off
+17:04:50 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  +3659 Hz off
+17:05:11 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  -3695 Hz off
+17:05:15 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:05:15 TX: dial 2394.246305 MHz, LO 2394.235382 MHz nominal, dial offset +10923 Hz
+17:05:32 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net  -3695 Hz   B heard it  +2273 Hz off   [net -3695 Hz (-3695 Hz)]
+17:05:36 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:05:36 TX: dial 2394.252303 MHz, LO 2394.235382 MHz nominal, dial offset +16921 Hz
+17:05:53 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net  +2303 Hz   A heard it  +2768 Hz off   [net +2303 Hz (+2303 Hz)]
+17:05:57 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:05:57 TX: dial 2394.249073 MHz, LO 2394.235382 MHz nominal, dial offset +13691 Hz
+17:06:14 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net   -927 Hz   B heard it  +1045 Hz off   [net -927 Hz (+2768 Hz)]
+17:06:18 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:06:18 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+17:06:18 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:06:18 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+B nets onto A:
+17:06:35 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  +4349 Hz off
+17:06:56 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  -2836 Hz off
+17:07:17 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  +4332 Hz off
+17:07:21 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+17:07:21 TX: dial 2394.253408 MHz, LO 2394.235382 MHz nominal, dial offset +18026 Hz
+17:07:38 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net  +3408 Hz   A heard it   +227 Hz off   [net +3408 Hz (+3408 Hz); +4332 Hz is past the transmitter's reach]
+17:07:59 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net     +0 Hz   B heard it   +983 Hz off
+17:08:20 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net  +3408 Hz   A heard it   +213 Hz off
+
+where the netting station lands at the other one (Hz off):
+  A: without net +3659, with net +2273; then the other on auto net +2768, A again +1045
+  B: without net -2836, with net +227; then the other on auto net +983, B again +213

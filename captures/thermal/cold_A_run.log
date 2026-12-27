@@ -1,0 +1,30 @@
+cold start of board A: A180/30,A120/0 with the correction on -> captures/thermal/cold_A_20261111-1103.json
+11:03:05 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+11:03:05 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+11:03:05 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+11:03:05 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A (COM4, C4:9E:7E:07:44:88): 35.6 C
+B (COM5, C4:9E:7E:08:6F:10): 35.6 C
+11:06:14 TX: off (finished; underruns 0, tone 700 Hz)
+[  189.1 s] over 1/2 A->B: 180 s from 36.0 C, 716 readings, corrected
+11:08:53 TX: off (finished; underruns 0, tone 700 Hz)
+[  348.1 s] over 2/2 A->B: 120 s from 46.9 C, 477 readings, corrected
+1193 readings, 38 temperatures -> captures/thermal/cold_A_20261111-1103.json
+
+board A started at 36.0 C: NOT a cold start (above 35 C); rest the boards longer
+2 overs, 298 one-second points
+Traceback (most recent call last):
+  File "S:\Personal_Projects\ESPOlivia\scripts\thermal_fit.py", line 93, in <module>
+    idle = {b: float(np.median(np.concatenate([o["trx"] for o in overs if o["rx"] == b]))) for b in "AB"}   # where it sits receiving
+                               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+2 overs, 298 one-second points
+crystal difference B - A: -3091 Hz
+board A (C4:9E:7E:07:44:88): k 19, t0 52.4, t_inf 41.7, tau_chip 49.5, early_hz -3.35e+03, early_tau 200, fast_hz -867, fast_tau 8.73
+board B (C4:9E:7E:08:6F:10): k 16.1, t0 52.3, t_inf 49.4, tau_chip 109, early_hz 188, early_tau 17.4, fast_hz -546, fast_tau 5.52
+
+over                                 moved  fit rms  still moves  on the air
+1:A->B 180 s from 36.0 C              5623      241          788         788
+1:A->B 120 s from 46.9 C              1331      254          599         599
+
+all: residual 246 Hz rms; still moves, median: fitted 693 Hz

@@ -1,0 +1,31 @@
+17:03:5717:03:57  TX: spaces go -12000 Hz (the other way would leave the records' reach)TX: spaces go -12000 Hz (the other way would leave the records' reach)
+
+17:03:5717:03:57  TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 HzTX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+
+A (COM4, C4:9E:7E:07:44:88): 38.7 C
+B (COM5, C4:9E:7E:08:6F:10): 29.5 C
+17:06:06 TX: off (finished; underruns 0, tone 700 Hz)
+[  129.2 s] over 1/12 B->A: 120 s from 29.4 C, 475 readings
+17:08:35 TX: off (finished; underruns 0, tone 700 Hz)
+[  278.2 s] over 2/12 A->B: 120 s from 42.4 C, 477 readings
+17:09:34 TX: off (finished; underruns 0, tone 700 Hz)
+[  337.2 s] over 3/12 B->A: 30 s from 38.7 C, 119 readings
+17:10:33 TX: off (finished; underruns 0, tone 700 Hz)
+[  396.2 s] over 4/12 A->B: 30 s from 48.3 C, 119 readings
+17:14:02 TX: off (finished; underruns 0, tone 700 Hz)
+[  605.2 s] over 5/12 B->A: 180 s from 39.6 C, 716 readings
+17:17:21 TX: off (finished; underruns 0, tone 700 Hz)
+[  804.3 s] over 6/12 A->B: 180 s from 46.4 C, 716 readings
+17:20:00 TX: off (finished; underruns 0, tone 700 Hz)
+[  963.3 s] over 7/12 B->A: 60 s from 39.2 C, 238 readings
+17:21:19 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1042.2 s] over 8/12 A->B: 60 s from 47.7 C, 238 readings
+17:24:13 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1216.3 s] over 9/12 B->A: 45 s from 39.6 C, 179 readings
+17:25:17 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1280.4 s] over 10/12 A->B: 45 s from 45.9 C, 179 readings
+17:29:36 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1539.6 s] over 11/12 B->A: 240 s from 41.3 C, 955 readings
+17:33:55 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1798.7 s] over 12/12 A->B: 240 s from 44.8 C, 955 readings
+5366 readings, 264 temperatures -> captures/thermal/series_hs2b.json

@@ -46,6 +46,9 @@
 #ifndef BEACON_TONE_HZ
 #define BEACON_TONE_HZ 700 /* the carrier sits this far above the dial */
 #endif
+#ifndef BEACON_CRYSTAL_PPB
+#define BEACON_CRYSTAL_PPB (-17410) /* this board's crystal error when warm, in parts per billion (measured with a tinySA); 0 for an unmeasured board */
+#endif
 #ifndef BEACON_WPM
 #define BEACON_WPM 20
 #endif
@@ -74,6 +77,9 @@
 #define LED_LEVEL 40 /* LED brightness, 0 .. 255 */
 #endif
 
+/* What the chip has to be told, by its own clock, to be on the dial. */
+#define CHIP_DIAL_HZ ((uint32_t)(((uint64_t)BEACON_DIAL_HZ * 1000000000u + (1000000000 + BEACON_CRYSTAL_PPB) / 2) / (1000000000 + BEACON_CRYSTAL_PPB)))
+
 #define RATE 8000u                     /* updates per second, as the station's transmitter uses */
 #define CPU_HZ 240000000u
 #define TICK_CYCLES (CPU_HZ / RATE)
@@ -84,6 +90,7 @@
 #define MAX_Q4 ((TX_MAX_STEPS - 2) * 16) /* the reach of an offset, two steps inside the chip's clamp (as the host keeps it) */
 
 _Static_assert(BEACON_DIAL_HZ >= TX_MIN_HZ + 5000u && BEACON_DIAL_HZ <= TX_MAX_HZ - 5000u, "the dial is outside the transmitter's band");
+_Static_assert(BEACON_CRYSTAL_PPB >= -50000 && BEACON_CRYSTAL_PPB <= 50000, "a crystal is off by a few ten ppm at most");
 _Static_assert(BEACON_PEAK_CODE >= TX_GAIN_STRONGEST && BEACON_PEAK_CODE <= TX_GAIN_WEAKEST, "gain codes are 64 .. 127");
 _Static_assert(BEACON_WPM >= 5 && BEACON_WPM <= 40, "5 .. 40 WPM");
 _Static_assert(BEACON_MODE >= 0 && BEACON_MODE <= 2, "modes are 0 CW, 1 Olivia, 2 both");
@@ -328,7 +335,7 @@ static int64_t div_round(int64_t a, int64_t b) { return a >= 0 ? (a + b / 2) / b
 /* Offset of `hz_above_dial` against the programmed LO, in records' units of 1/16 PLL step (30 MHz / 2^20 = 28.6 Hz). */
 static int32_t q4_of(uint32_t word, int32_t hz_above_dial)
 {
-    int64_t off = (int64_t)BEACON_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word) + (int64_t)hz_above_dial * 65536;
+    int64_t off = (int64_t)CHIP_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word) + (int64_t)hz_above_dial * 65536;
     return (int32_t)div_round(off * 16, 30000000);
 }
 
@@ -336,7 +343,7 @@ static int32_t q4_of(uint32_t word, int32_t hz_above_dial)
  * the records' 28.6 Hz steps, so the records carry the remainder forward and each tone's average frequency is exact. */
 static int64_t q4_fine(uint32_t word, int32_t hz16_above_dial)
 {
-    int64_t off = ((int64_t)BEACON_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word)) * 16
+    int64_t off = ((int64_t)CHIP_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word)) * 16
                   + (int64_t)hz16_above_dial * 65536;              /* Hz * 2^20 */
     return div_round(off * 65536, 30000000);
 }
@@ -347,7 +354,7 @@ static uint32_t tx_word;                                          /* the PLL wor
 /* Programs the LO and prepares the transmitter (carrier still off). */
 static bool prepare(void)
 {
-    uint32_t lo = choose_lo(BEACON_DIAL_HZ), word = 0;
+    uint32_t lo = choose_lo(CHIP_DIAL_HZ), word = 0;
     if (!lo || radio_tx_set(TX_OP_LO, lo / 100u) != CTL_OK)
         return false;
     if (radio_tx_begin(&word) != CTL_OK)

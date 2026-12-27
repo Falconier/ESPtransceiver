@@ -1,0 +1,185 @@
+diff --git a/firmware/protocol/transmit.h b/firmware/protocol/transmit.h
+index b6d6b9f..18a6e21 100644
+--- a/firmware/protocol/transmit.h
++++ b/firmware/protocol/transmit.h
+@@ -11,7 +11,8 @@
+  * Record (little endian, one 32-bit word):
+  *   bits  0..15  signed frequency offset from the programmed LO in 1/16 PLL word steps (1 step = 30 MHz / 65536 = 457.76 Hz)
+  *   bits 16..23  gain code of the transmitter (64 strongest .. 127 weakest; the chip clamps to that range)
+- *   bits 24..31  flags, bit 0: end of the transmission (this record is the last one)
++ *   bits 24..31  flags, bit 0: end of the transmission (this record is the last one: exactly TX_END_RECORD),
++ *                bit 7: sync, set in every record but the last or in none; lets the chip find the alignment again after lost bytes
+  *
+  * Status frame (every 5 ms while the session runs):
+  *   byte 0 TX_STATUS_MAGIC, 1 sequence, 2..3 ring fill in records, 4 underruns (saturating), 5 late updates (saturating),
+@@ -39,12 +40,15 @@
+ #define TX_RING_BYTES (3u * 65536u) /* capture banks 0..2 */
+ #define TX_PREFILL 4000             /* records the ring holds before the carrier comes on (100 ms at 40 kHz) */
+ #define TX_FLAG_END 1u
++#define TX_FLAG_SYNC 0x80u
++#define TX_END_RECORD ((TX_FLAG_END << 24) | (TX_GAIN_WEAKEST << 16)) /* the only end record accepted (what the host sends) */
+ 
+ #define TX_STATUS_MAGIC 0xB6
+ #define TX_STATUS_BYTES 8
+ #define TX_STATUS_CARRIER 1
+ 
+-/* Summary in the final response: bits 24..31 reason, 16..23 underruns, 0..15 late updates (both saturating). */
++/* Summary in the final response: bits 24..31 reason, 16..23 underruns, 8..15 times the record alignment was lost and found again
++ * (bytes missing or added on USB, see src/tx_stream.h), 0..7 late updates (all saturating). */
+ #define TX_END_REQUESTED 0 /* the host's end record */
+ #define TX_END_WATCHDOG 1  /* no data for 500 ms */
+ #define TX_END_LIMIT 2     /* longest session reached */
+diff --git a/firmware/src/radio.c b/firmware/src/radio.c
+index d781bd9..2d09610 100644
+--- a/firmware/src/radio.c
++++ b/firmware/src/radio.c
+@@ -488,6 +488,7 @@ int64_t esp_timer_get_time(void) { return (int64_t)(timer_ticks() / 16); }
+ #ifdef ESPDR_TX
+ /* ---- transmitter (experimental) ---------------------------------------------------------------- */
+ #include "transmit.h"
++#include "tx_stream.h"
+ 
+ extern void txcal_debuge_mode(void);
+ extern void txcal_work_mode(void);
+@@ -600,23 +601,21 @@ unsigned radio_tx_begin(uint32_t *word)
+ }
+ 
+ /* Takes what the host has sent into the ring (at most one USB packet per call). */
+-static inline void tx_pull(volatile uint32_t *ring, uint32_t *head, uint32_t tail, uint32_t *stage, unsigned *count, uint32_t *last_rx,
++static inline void tx_pull(volatile uint32_t *ring, uint32_t *head, uint32_t tail, struct tx_stream *in, uint32_t *last_rx,
+                            uint32_t *overruns)
+ {
+     int c;
++    uint32_t record;
+     for (unsigned budget = 64; budget && (c = serial_read()) >= 0; budget--) {
+-        *stage |= (uint32_t)c << (8 * *count);
+         *last_rx = cpu_cycles();
+-        if (++*count == TX_RECORD_BYTES) {
++        if (tx_stream_byte(in, (uint8_t)c, &record)) {
+             uint32_t next = *head + 1 == TX_RING_RECORDS ? 0 : *head + 1;
+             if (next == tail) {
+                 (*overruns)++; /* the host did not respect the fill level: drop */
+             } else {
+-                ring[*head] = *stage;
++                ring[*head] = record;
+                 *head = next;
+             }
+-            *stage = 0;
+-            *count = 0;
+         }
+     }
+ }
+@@ -626,8 +625,9 @@ static inline uint32_t sat8(uint32_t v) { return v > 255 ? 255 : v; }
+ uint32_t radio_tx_run(void)
+ {
+     volatile uint32_t *ring = (volatile uint32_t *)TX_RING_BASE;
+-    uint32_t head = 0, tail = 0, stage = 0, overruns = 0, underruns = 0, late = 0, last_rx = cpu_cycles();
+-    unsigned staged = 0, reason = TX_END_REQUESTED, seq = 0;
++    uint32_t head = 0, tail = 0, overruns = 0, underruns = 0, late = 0, last_rx = cpu_cycles();
++    struct tx_stream in = {0};
++    unsigned reason = TX_END_REQUESTED, seq = 0;
+     bool ended = false, carrier = false;
+     const uint32_t period = 240000000u / tx.rate_hz;
+     const uint32_t base = tx.word & 0xFF;
+@@ -637,7 +637,7 @@ uint32_t radio_tx_run(void)
+     /* wait for the prefill (or a short clip that already carries the end record), reporting the fill level meanwhile */
+     uint32_t started = cpu_cycles();
+     for (;;) {
+-        tx_pull(ring, &head, tail, &stage, &staged, &last_rx, &overruns);
++        tx_pull(ring, &head, tail, &in, &last_rx, &overruns);
+         uint32_t fill = head >= tail ? head - tail : head + TX_RING_RECORDS - tail;
+         if (fill >= TX_PREFILL)
+             break;
+@@ -664,7 +664,7 @@ uint32_t radio_tx_run(void)
+         int32_t c = (int32_t)(-((int64_t)tx.drift_hz << 24) * 65536 / 30000000), cacc = 0; /* drift correction in word steps, Q24 */
+         uint32_t lead_end = cpu_cycles() + TX_CARRIER_LEAD_US * 240u;
+         while ((int32_t)(cpu_cycles() - lead_end) < 0)
+-            tx_pull(ring, &head, tail, &stage, &staged, &last_rx, &overruns);
++            tx_pull(ring, &head, tail, &in, &last_rx, &overruns);
+         for (uint32_t i = 0; i < tx.rate_hz / 50u; i++)
+             c -= c >> 15;
+         int32_t e1 = 0, e2 = 0; /* quantisation errors of the last two updates, Q16 */
+@@ -678,7 +678,7 @@ uint32_t radio_tx_run(void)
+             while ((int32_t)(cpu_cycles() - next) < 0)
+                 ;
+             next += period;
+-            tx_pull(ring, &head, tail, &stage, &staged, &last_rx, &overruns);
++            tx_pull(ring, &head, tail, &in, &last_rx, &overruns);
+             if (tail != head) {
+                 record = ring[tail];
+                 tail = tail + 1 == TX_RING_RECORDS ? 0 : tail + 1;
+@@ -736,7 +736,7 @@ uint32_t radio_tx_run(void)
+     if (receiver.status != ESP_RADIO_OK)
+         reason = TX_END_FAILED;
+     (void)overruns;
+-    return (uint32_t)reason << 24 | sat8(underruns) << 16 | (late > 0xFFFF ? 0xFFFF : late);
++    return (uint32_t)reason << 24 | sat8(underruns) << 16 | sat8(in.slips) << 8 | sat8(late);
+ }
+ #ifdef ESPDR_BEACON
+ /* ---- direct keying (standalone beacon) ----------------------------------------------------------------------------
+diff --git a/firmware/src/tx_stream.h b/firmware/src/tx_stream.h
+new file mode 100644
+index 0000000..f0d5a00
+--- /dev/null
++++ b/firmware/src/tx_stream.h
+@@ -0,0 +1,60 @@
++/*
++ * Turns the host's byte stream into transmit records (protocol/transmit.h) and survives lost or added bytes (ESPOlivia).
++ *
++ * The stream has no framing, so after one lost byte every record would be put together from two neighbours, and ordinary data
++ * would soon read as "end of the transmission". But a record has a fixed shape: flags 0 or TX_FLAG_SYNC and a gain code of
++ * 64 .. 127, or exactly TX_END_RECORD. Anything else means that the alignment is lost: drop one byte at a time until a record
++ * fits again.
++ *
++ * No shifted view of valid records can equal TX_END_RECORD. Without TX_FLAG_SYNC a view two bytes off can pass as an ordinary
++ * record when the offset lies in 64 .. 127 sixteenths of a step (1.8 .. 3.6 kHz above the LO: key-up with a 12 kHz space shift).
++ * So a host that sets the flag in its first record must set it in all, and then no shifted view fits at all.
++ * Whole lost records leave the alignment intact and go unnoticed here.
++ */
++#pragma once
++
++#include <stdbool.h>
++#include <stdint.h>
++#include "transmit.h"
++
++struct tx_stream {
++    uint32_t stage;   /* the bytes of the record so far, little endian */
++    unsigned count;
++    uint32_t slips;   /* times the alignment was lost */
++    bool lost;
++    bool started;
++    uint32_t flags;   /* what the flags of every record must be: as in the first one */
++};
++
++static inline bool tx_record_fits(const struct tx_stream *s, uint32_t r)
++{
++    uint32_t gain = (r >> 16) & 0xFF;
++    uint32_t flags = r >> 24;
++    bool flags_ok = s->started ? flags == s->flags : flags == 0 || flags == TX_FLAG_SYNC;
++    return r == TX_END_RECORD || (flags_ok && gain >= TX_GAIN_STRONGEST && gain <= TX_GAIN_WEAKEST);
++}
++
++/* Takes one byte; true when it completes a record, which is then in *record. */
++static inline bool tx_stream_byte(struct tx_stream *s, uint8_t byte, uint32_t *record)
++{
++    s->stage |= (uint32_t)byte << (8 * s->count);
++    if (++s->count < TX_RECORD_BYTES)
++        return false;
++    if (!tx_record_fits(s, s->stage)) {
++        if (!s->lost)
++            s->slips++;
++        s->lost = true;
++        s->stage >>= 8;
++        s->count = TX_RECORD_BYTES - 1;
++        return false;
++    }
++    *record = s->stage;
++    if (!s->started && s->stage != TX_END_RECORD) {
++        s->started = true;
++        s->flags = s->stage >> 24;
++    }
++    s->stage = 0;
++    s->count = 0;
++    s->lost = false;
++    return true;
++}

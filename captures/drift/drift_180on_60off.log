@@ -1,0 +1,108 @@
+20:14:45 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+20:14:45 20:14:45TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz 
+TX: spaces go -12000 Hz (the other way would leave the records' reach)
+20:14:45 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A: loading the transceiver firmware on COM4 (about 8 s) ...
+A: COM4: receiving on 2394.250 MHz
+B: loading the transceiver firmware on COM5 (about 8 s) ...
+B: COM5: receiving on 2394.250 MHz
+[   0.5 s] B->A: 180 s carrier, then the ID
+[  10.5 s] B->A on  offset -3530 Hz  68 dB
+[  20.6 s] B->A on  offset -3997 Hz  69 dB
+[  30.6 s] B->A on  offset -4291 Hz  70 dB
+[  40.7 s] B->A on  offset -4497 Hz  68 dB
+[  50.7 s] B->A on  offset -4678 Hz  69 dB
+[  60.7 s] B->A on  offset -4825 Hz  69 dB
+[  70.8 s] B->A on  offset -4955 Hz  69 dB
+[  80.8 s] B->A on  offset -5053 Hz  70 dB
+[  90.9 s] B->A on  offset -5133 Hz  70 dB
+[ 100.9 s] B->A on  offset -5230 Hz  69 dB
+[ 110.9 s] B->A on  offset -5333 Hz  69 dB
+[ 121.0 s] B->A on  offset -5419 Hz  70 dB
+[ 131.0 s] B->A on  offset -5494 Hz  69 dB
+[ 141.1 s] B->A on  offset -5566 Hz  68 dB
+[ 151.1 s] B->A on  offset -5610 Hz  70 dB
+[ 161.1 s] B->A on  offset -5654 Hz  69 dB
+[ 171.2 s] B->A on  offset -5705 Hz  70 dB
+[ 181.2 s] B->A on  offset -5728 Hz  62 dB
+20:17:54 TX: off (finished; underruns 0, tone 700 Hz)
+[ 191.3 s] B->A off offset -479 Hz  26 dB
+[ 201.3 s] B->A off offset -536 Hz  24 dB
+[ 211.3 s] B->A off offset -503 Hz  29 dB
+[ 221.4 s] B->A off offset -543 Hz  29 dB
+[ 231.4 s] B->A off offset -418 Hz  28 dB
+[ 241.5 s] B->A off offset -512 Hz  27 dB
+  B: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+[ 249.7 s] B->A: 180 s carrier, then the ID
+[ 252.0 s] B->A on  offset -5338 Hz  70 dB
+[ 262.0 s] B->A on  offset -5489 Hz  70 dB
+[ 272.1 s] B->A on  offset -5599 Hz  69 dB
+[ 282.1 s] B->A on  offset -5697 Hz  69 dB
+[ 292.2 s] B->A on  offset -5783 Hz  68 dB
+[ 302.2 s] B->A on  offset -5850 Hz  70 dB
+[ 312.2 s] B->A on  offset -5903 Hz  70 dB
+[ 322.3 s] B->A on  offset -5937 Hz  70 dB
+[ 332.3 s] B->A on  offset -5952 Hz  69 dB
+[ 342.3 s] B->A on  offset -5978 Hz  69 dB
+[ 352.4 s] B->A on  offset -6003 Hz  69 dB
+[ 362.4 s] B->A on  offset -6015 Hz  69 dB
+[ 372.5 s] B->A on  offset -6003 Hz  70 dB
+[ 382.5 s] B->A on  offset -5986 Hz  70 dB
+[ 392.5 s] B->A on  offset -5970 Hz  69 dB
+[ 402.6 s] B->A on  offset -5968 Hz  70 dB
+[ 412.6 s] B->A on  offset -5969 Hz  69 dB
+[ 422.6 s] B->A on  offset -5954 Hz  68 dB
+[ 432.7 s] B->A on  offset -5942 Hz  59 dB
+20:22:03 TX: off (finished; underruns 0, tone 700 Hz)
+  B: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+[ 438.9 s] A->B: 180 s carrier, then the ID
+[ 443.4 s] A->B on  offset +5256 Hz  65 dB
+[ 453.4 s] A->B on  offset +4562 Hz  66 dB
+[ 463.5 s] A->B on  offset +4105 Hz  67 dB
+[ 473.5 s] A->B on  offset +3846 Hz  67 dB
+[ 483.6 s] A->B on  offset +3588 Hz  68 dB
+[ 493.6 s] A->B on  offset +3299 Hz  68 dB
+[ 503.6 s] A->B on  offset +3020 Hz  66 dB
+[ 513.7 s] A->B on  offset +2783 Hz  68 dB
+[ 523.7 s] A->B on  offset +2557 Hz  68 dB
+[ 533.8 s] A->B on  offset +2362 Hz  67 dB
+[ 543.8 s] A->B on  offset +2182 Hz  67 dB
+[ 553.9 s] A->B on  offset +2026 Hz  67 dB
+[ 563.9 s] A->B on  offset +1891 Hz  68 dB
+[ 573.9 s] A->B on  offset +1754 Hz  68 dB
+[ 584.0 s] A->B on  offset +1631 Hz  69 dB
+[ 594.0 s] A->B on  offset +1522 Hz  67 dB
+[ 604.1 s] A->B on  offset +1417 Hz  69 dB
+[ 614.1 s] A->B on  offset +1330 Hz  68 dB
+[ 624.2 s] A->B on  offset +1275 Hz  56 dB
+20:25:12 TX: off (finished; underruns 0, tone 700 Hz)
+[ 634.2 s] A->B off offset -853 Hz  24 dB
+[ 644.3 s] A->B off offset -1192 Hz  22 dB
+[ 654.3 s] A->B off offset -369 Hz  21 dB
+[ 664.3 s] A->B off offset -547 Hz  23 dB
+[ 674.4 s] A->B off offset -534 Hz  22 dB
+[ 684.4 s] A->B off offset -505 Hz  24 dB
+  A: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+[ 688.2 s] A->B: 180 s carrier, then the ID
+[ 695.0 s] A->B on  offset +2084 Hz  68 dB
+[ 705.0 s] A->B on  offset +1771 Hz  69 dB
+[ 715.1 s] A->B on  offset +1549 Hz  65 dB
+[ 725.1 s] A->B on  offset +1368 Hz  68 dB
+[ 735.2 s] A->B on  offset +1224 Hz  67 dB
+[ 745.2 s] A->B on  offset +1094 Hz  68 dB
+[ 755.2 s] A->B on  offset +983 Hz  67 dB
+[ 765.3 s] A->B on  offset +896 Hz  67 dB
+[ 775.3 s] A->B on  offset +814 Hz  68 dB
+[ 785.4 s] A->B on  offset +724 Hz  67 dB
+[ 795.4 s] A->B on  offset +644 Hz  68 dB
+[ 805.5 s] A->B on  offset +559 Hz  68 dB
+[ 815.5 s] A->B on  offset +493 Hz  68 dB
+[ 825.6 s] A->B on  offset +437 Hz  68 dB
+[ 835.6 s] A->B on  offset +388 Hz  68 dB
+[ 845.6 s] A->B on  offset +348 Hz  68 dB
+[ 855.7 s] A->B on  offset +328 Hz  67 dB
+[ 865.7 s] A->B on  offset +294 Hz  67 dB
+[ 875.8 s] A->B on  offset +278 Hz  61 dB
+20:29:21 TX: off (finished; underruns 0, tone 700 Hz)
+  A: TX 2394.250 MHz: 'DE W4DQB/EXP' at 20 WPM
+3484 rows -> captures/drift/drift_180on_60off.csv

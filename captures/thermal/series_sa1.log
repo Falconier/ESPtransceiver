@@ -1,0 +1,36 @@
+18:15:15 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+18:15:15 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+18:15:15 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+18:15:15 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+A (COM4, C4:9E:7E:07:44:88): 38.3 C
+B (COM5, C4:9E:7E:08:6F:10): 33.0 C
+18:17:24 TX: off (finished; underruns 0, tone 700 Hz)
+[  129.1 s] over 1/14 A->B: 120 s from 38.6 C, 477 readings, tinySA 182
+18:19:38 TX: off (finished; underruns 0, tone 700 Hz)
+[  263.0 s] over 2/14 B->A: 120 s from 34.3 C, 477 readings, tinySA 182
+18:20:12 TX: off (finished; underruns 0, tone 700 Hz)
+[  296.9 s] over 3/14 A->B: 20 s from 43.5 C, 79 readings, tinySA 29
+18:20:46 TX: off (finished; underruns 0, tone 700 Hz)
+[  330.9 s] over 4/14 B->A: 20 s from 40.0 C, 79 readings, tinySA 29
+18:22:55 TX: off (finished; underruns 0, tone 700 Hz)
+[  459.8 s] over 5/14 A->B: 60 s from 43.5 C, 238 readings, tinySA 90
+18:24:09 TX: off (finished; underruns 0, tone 700 Hz)
+[  534.0 s] over 6/14 B->A: 60 s from 36.1 C, 238 readings, tinySA 90
+18:28:18 TX: off (finished; underruns 0, tone 700 Hz)
+[  783.0 s] over 7/14 A->B: 180 s from 43.7 C, 716 readings, tinySA 274
+18:31:32 TX: off (finished; underruns 0, tone 700 Hz)
+[  977.0 s] over 8/14 B->A: 180 s from 34.7 C, 716 readings, tinySA 274
+18:33:11 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1076.0 s] over 9/14 A->B: 30 s from 43.8 C, 119 readings, tinySA 44
+18:33:55 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1120.0 s] over 10/14 B->A: 30 s from 39.6 C, 119 readings, tinySA 44
+18:35:39 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1224.1 s] over 11/14 A->B: 90 s from 45.0 C, 358 readings, tinySA 137
+18:37:23 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1328.2 s] over 12/14 B->A: 90 s from 38.5 C, 358 readings, tinySA 137
+18:42:32 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1637.3 s] over 13/14 A->B: 240 s from 45.0 C, 955 readings, tinySA 367
+18:45:16 TX: off (finished; underruns 0, tone 700 Hz)
+[ 1801.4 s] over 14/14 B->A: 150 s from 36.1 C, 597 readings, tinySA 229
+2108 tinySA readings
+5526 readings, 244 temperatures -> captures/thermal/series_sa1.json

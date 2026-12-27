@@ -5,3 +5,5 @@ __pycache__/
 /*.log
 # raw I/Q recordings (over 100 MB)
 captures/weak/
+# full flash copies of the boards (16 MB each)
+backups/

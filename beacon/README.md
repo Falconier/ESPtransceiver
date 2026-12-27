@@ -101,6 +101,7 @@ beacon/build.sh BEACON_DEFS="-DBEACON_WPM=15 -DBEACON_PERIOD_S=60 -DBEACON_DIAL_
 |---|---|---|
 | `BEACON_TEXT` | `"DE W4DQB/EXP"` | the ID (letters, digits, `/ ? . , =`) |
 | `BEACON_DIAL_HZ` | `2304350000u` | receiver dial (USB), 2300.005–2449.995 MHz |
+| `BEACON_CRYSTAL_PPB` | `-17410` | the board's crystal error when warm, in parts per billion, as measured on our beacon board with a tinySA; `0` for an unmeasured board |
 | `BEACON_TONE_HZ` | `700` | how far above the dial the carrier sits |
 | `BEACON_WPM` | `20` | speed (5–40) |
 | `BEACON_PERIOD_S` | `30` | one ID per period. The ID plus 2 s must fit, or the LED blinks blue |
@@ -161,8 +162,9 @@ above the noise when averaged over a second (about 17 dB in the station's 65 ms 
   three, the rest partial), but not its CW. The CW decoder looks at about 200 Hz of audio, which leaves this signal around 6 dB
   above the noise; Olivia decodes below the noise. Filtered to +-25 Hz offline, the CW ID did stand clear by about 10 dB, so a
   narrowband CW decoder could get it; the station does not have one yet.
-- **The beacon's frequency:** the boards' crystals put it up to ~13 kHz off the dial (at 2304.350 board A saw it at 2304.342); the
-  station's AFC searches +-16 kHz around the dial.
+- **The beacon's frequency:** corrected for the board's crystal (`BEACON_CRYSTAL_PPB`), it sits within 0.2 kHz of the dial once warm.
+  From a cold start it begins about 12 kHz high and is within 1 kHz after 3 minutes (measured with a tinySA,
+  `captures/beacon_warmup_20261226.csv`). The station's AFC searches +-16 kHz around the dial.
 
 ```bash
 .venv/Scripts/python.exe espdr_trx_tk.py --dial 2304.350 --rx-gain 40 --rx-shift 2 --call <your call sign>
