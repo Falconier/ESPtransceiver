@@ -7,4 +7,4 @@
    {"start_c": 31.73, "readings": [[0.7, -25169]]}],
   "C4:9E:7E:08:6F:10": [
    {"start_c": 10.62, "readings": [[0.7, -19990], [3.0, -20610], [5.3, -21255]]},
-   {"start_c": 22.9, "readings": [[0.7, -27095], [3.1, -27572], [5.5, -27914]]}]}}
+   {"start_c": 22.9, "skip": "2.3 kHz from what the cold run (cold_sa_B) and the 30 C check agree on; the chip had just been started, its temperature may not have been the crystal's", "readings": [[0.7, -27095], [3.1, -27572], [5.5, -27914]]}]}}

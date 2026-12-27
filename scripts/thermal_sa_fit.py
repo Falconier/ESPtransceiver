@@ -38,6 +38,8 @@ def load(files):
         r = json.load(open(path))
         for mac, spots in r.get("spots", {}).items():
             for o in spots:
+                if o.get("skip"):
+                    continue
                 a = np.array(o["readings"], float)
                 data.setdefault(mac, dict(name=mac, tx=[], rx=[]))["tx"].append(
                     dict(name=f"spot from {o['start_c']:.1f} C", Ts=o["start_c"], t=a[:, 0], f=a[:, 1], corrected=False))
@@ -55,7 +57,7 @@ def load(files):
             d = data.setdefault(r["boards"][tx]["mac"], dict(name=tx, tx=[], rx=[]))
             d["tx"].append(dict(name=f"{os.path.basename(path)[:-5]} {i + 1}: {o['t_off'] - o['t_on']:.0f} s from {o['start_c']:.1f} C",
                                 Ts=o["start_c"], t=s[:, 0] - o["t_on"], f=f, air=s[:, 1], corrected=bool(o.get("model"))))
-            if o.get("model"):
+            if o.get("model") or rx not in r["boards"]:          # (thermal_solo.py: nobody listened)
                 continue                                         # the listener was corrected as well: not a raw reading
             b = np.array([[x[0], x[2]] for x in r["samples"] if o["t_on"] + 1 <= x[0] <= o["t_off"]])
             lis = data.setdefault(r["boards"][rx]["mac"], dict(name=rx, tx=[], rx=[]))
@@ -73,7 +75,10 @@ def fit(tx, rx):
         p = dict(zip(NAMES, v), kind="sa")
         # every over weighs the same as 40 readings; a receive reading as two
         a = [(o["f"] - thermal_tx.error_hz(o["t"], o["Ts"], p, CARRIER)) * np.sqrt((40 if len(o["t"]) > 10 else 15) / len(o["t"])) for o in tx]
-        return np.concatenate(a + [1.4 * (rx[:, 1] - thermal_tx.static_hz(rx[:, 0], p, CARRIER))])
+        # both boards fall with temperature wherever measured (by 200 Hz per C at least): no turning up beyond the data
+        T = np.arange(10.0, 57.0, 5.0)
+        slope = thermal_tx.static_hz(T + 0.5, p, CARRIER) - thermal_tx.static_hz(T - 0.5, p, CARRIER)
+        return np.concatenate(a + [100.0 * np.maximum(0.0, slope + 150.0), 1.4 * (rx[:, 1] - thermal_tx.static_hz(rx[:, 0], p, CARRIER))])
     lo, hi = [LOW[n] for n in NAMES], [HIGH[n] for n in NAMES]
     best = min((least_squares(res, [dict(START, w=w, t_inf=ti)[n] for n in NAMES], bounds=(lo, hi), x_scale=[HIGH[n] - LOW[n] for n in NAMES],
                               loss="soft_l1", f_scale=150) for w in (0.2, 0.6) for ti in (50, 60)), key=lambda s: s.cost)
