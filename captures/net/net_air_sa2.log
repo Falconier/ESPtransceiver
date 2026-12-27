@@ -1,0 +1,44 @@
+21:22:49 TX: dial 2394.250000 MHz, LO 2394.280243 MHz nominal, dial offset -84 Hz
+21:22:49 TX: dial 2394.250000 MHz, LO 2394.282074 MHz nominal, dial offset -149 Hz
+21:22:52 TX: dial 2394.250000 MHz, LO 2394.280243 MHz nominal, dial offset -84 Hz
+21:22:52 TX: dial 2394.250000 MHz, LO 2394.280243 MHz nominal, dial offset -84 Hz
+21:22:52 TX: dial 2394.250000 MHz, LO 2394.282074 MHz nominal, dial offset -149 Hz
+21:22:52 TX: dial 2394.250000 MHz, LO 2394.282074 MHz nominal, dial offset -149 Hz
+21:22:52 TX: dial 2394.252500 MHz, LO 2394.282532 MHz nominal, dial offset +128 Hz
+A nets onto B (A's dial +2500 Hz off):
+21:23:10 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  -1991 Hz off   tinySA   +417 Hz -38 dBm
+21:23:31 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  +2223 Hz off   tinySA  +2708 Hz -43 dBm
+21:23:52 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  -2459 Hz off   tinySA   +625 Hz -37 dBm
+21:23:56 TX: dial 2394.250041 MHz, LO 2394.280243 MHz nominal, dial offset -43 Hz
+21:24:13 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net  -2459 Hz   B heard it    -68 Hz off   tinySA   +625 Hz -44 dBm   [net -2459 Hz (-2459 Hz)]
+21:24:34 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net     +0 Hz   A heard it   -286 Hz off   tinySA   +833 Hz -37 dBm
+21:24:55 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net  -2459 Hz   B heard it   -115 Hz off   tinySA   +833 Hz -42 dBm
+21:25:00 TX: dial 2394.252500 MHz, LO 2394.282532 MHz nominal, dial offset +128 Hz
+21:25:00 TX: dial 2394.250000 MHz, LO 2394.280243 MHz nominal, dial offset -84 Hz
+21:25:00 TX: dial 2394.250000 MHz, LO 2394.282074 MHz nominal, dial offset -149 Hz
+21:25:00 TX: dial 2394.250000 MHz, LO 2394.282074 MHz nominal, dial offset -149 Hz
+21:25:00 TX: dial 2394.252500 MHz, LO 2394.284363 MHz nominal, dial offset +62 Hz
+B nets onto A (B's dial +2500 Hz off):
+21:25:18 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  -2540 Hz off   tinySA   +833 Hz -41 dBm
+21:25:39 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net off  B net     +0 Hz   A heard it  +1917 Hz off   tinySA  +3333 Hz -42 dBm
+21:26:00 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net off  A net     +0 Hz   B heard it  -2408 Hz off   tinySA   +833 Hz -42 dBm
+21:26:04 TX: dial 2394.250092 MHz, LO 2394.282074 MHz nominal, dial offset -57 Hz
+21:26:20 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net  -2408 Hz   A heard it   -612 Hz off   tinySA   +764 Hz -42 dBm   [net -2408 Hz (-2408 Hz)]
+21:26:42 TX: off (finished; underruns 0, tone 700 Hz)
+  A->B auto net on   A net     +0 Hz   B heard it    +58 Hz off   tinySA   +833 Hz -41 dBm
+21:27:03 TX: off (finished; underruns 0, tone 700 Hz)
+  B->A auto net on   B net  -2408 Hz   A heard it   -615 Hz off   tinySA   +625 Hz -40 dBm
+
+where the netting station lands at the other one (Hz off):
+  A: without net +2223, with net -68; then the other on auto net -286, A again -115
+  B: without net +1917, with net -612; then the other on auto net +58, B again -615
