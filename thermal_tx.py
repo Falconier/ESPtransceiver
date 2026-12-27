@@ -28,6 +28,7 @@ made by scripts/thermal_fit.py from a scripts/thermal_series.py recording.
 """
 import json
 import os
+import time
 
 import numpy as np
 from espdr import thermal, txlink, txmodes
@@ -76,13 +77,19 @@ def static_hz(temp_c, p, carrier_hz):
     return (p["k"] * x ** 2 + p["k3"] * x ** 3) * carrier_hz / thermal.REF_HZ
 
 
+def warm_c(t, start_c, p):
+    """The crystal's temperature t seconds after key-on ("sa" models)."""
+    t = np.asarray(t, float)
+    done = p["w"] * (1.0 - np.exp(-t / p["tau1"])) + (1.0 - p["w"]) * (1.0 - np.exp(-t / p["tau2"]))
+    return start_c + (p["t_inf"] - start_c) * done
+
+
 def error_hz(t, start_c, p, carrier_hz):
     """The predicted frequency error at t seconds after key-on: espdr.thermal's, plus the fast switch-on term (or the exp3 model)."""
     if p.get("kind") == "sa":
         t = np.asarray(t, float)
-        done = p["w"] * (1.0 - np.exp(-t / p["tau1"])) + (1.0 - p["w"]) * (1.0 - np.exp(-t / p["tau2"]))
         fast = p["fast_hz"] * (1.0 - np.exp(-t / p["fast_tau"])) * carrier_hz / SA_HZ
-        return static_hz(start_c + (p["t_inf"] - start_c) * done, p, carrier_hz) + fast
+        return static_hz(warm_c(t, start_c, p), p, carrier_hz) + fast
     if p.get("kind") == "exp3":
         t = np.asarray(t, float)
         x0 = start_c - p["idle"]
@@ -105,32 +112,44 @@ def correction(p, start_c, t, carrier_hz):
     return ref - error_hz(t, start_c, p, carrier_hz)
 
 
-class RxThermal:
-    """The receiver's drift from its error at idle, by an "sa" model and the chip's temperature, read now and then.
+class CrystalTemp:
+    """The crystal's temperature, for an "sa" model, from the chip's sensor and the transmissions sent.
 
-    About DIE_SHARE of what a transmission heats the chip by is gone within 5 s and never reaches the crystal, so a reading right
-    after a transmission is taken without it. The rest fades slowly (COOL_S) until the next reading."""
-    DIE_SHARE = 0.2
-    COOL_S = 400.0
+    The two differ after a transmission: the chip heats by several degrees within seconds, the crystal follows over a minute or
+    more. Taking the chip's reading right after a 17 s over put the receiver 1-2 kHz off. So a transmission moves the estimate by
+    the model's own warm-up curve, and a reading pulls it towards the chip only as fast as the crystal follows (FOLLOW_S)."""
+    FOLLOW_S = 60.0
+    COOL_S = 400.0                                    # the slow fade towards idle between readings
 
     def __init__(self, params):
         self.p = params
         self.temp = None
         self.t = 0.0
 
-    def reading(self, temp_c, t, tx_start_c=None):
-        """A temperature read at time t; tx_start_c: the start temperature of the transmission that ended just before."""
-        if tx_start_c is not None:
-            temp_c = temp_c - self.DIE_SHARE * max(0.0, temp_c - tx_start_c)
-        self.temp, self.t = temp_c, t
+    def at(self, t):
+        idle = self.p["idle"]
+        return self.temp if self.temp < idle else idle + (self.temp - idle) * float(np.exp(-(t - self.t) / self.COOL_S))
+
+    def reading(self, chip_c, t):
+        """The chip's sensor read chip_c at time t (the first reading is taken as it is)."""
+        if self.temp is None:
+            self.temp = float(chip_c)
+        else:
+            now = self.at(t)
+            self.temp = now + (chip_c - now) * (1.0 - float(np.exp(-(t - self.t) / self.FOLLOW_S)))
+        self.t = t
+        return self.temp
+
+    def sent(self, start_c, seconds, t):
+        """A transmission of this length, from the crystal temperature start_c, ended at time t."""
+        self.temp = float(warm_c(seconds, start_c, self.p))
+        self.t = t
 
     def shift_hz(self, t, carrier_hz):
         """How far the receiver's LO is from where base_ppm puts it, at time t."""
         if self.temp is None:
             return 0.0
-        idle = self.p["idle"]
-        now = self.temp if self.temp < idle else idle + (self.temp - idle) * np.exp(-(t - self.t) / self.COOL_S)
-        return float(static_hz(now, self.p, carrier_hz) - static_hz(idle, self.p, carrier_hz))
+        return float(static_hz(self.at(t), self.p, carrier_hz) - static_hz(self.p["idle"], self.p, carrier_hz))
 
 
 class IdleThermal(thermal.Thermal):
@@ -180,17 +199,20 @@ class ThermalSession(txlink.Session):
         self.start_c = None
         self.th = None
         self.enabled = True
+        self.crystal = None                           # a CrystalTemp: start from the crystal's temperature, not the chip's
 
     def configure(self, lo_hz, rate, drift_hz=0, limit_s=600):
         try:
             self.start_c = self.chip_temperature()
+            if self.crystal is not None:
+                self.start_c = self.crystal.reading(self.start_c, time.monotonic())
         except Exception as e:                               # noqa: BLE001 - transmit without the correction
             self.start_c = None
             self.log(f"TX: no chip temperature ({e}); no thermal correction")
         self.th = None
         if self.params is not None and self.enabled and self.start_c is not None:
             self.th = IdleThermal(self.start_c, rate, lo_hz, self.params)
-            self.log(f"TX: chip at {self.start_c:.1f} C, thermal correction on "
+            self.log(f"TX: {'crystal' if self.crystal is not None else 'chip'} at {self.start_c:.1f} C, thermal correction on "
                      f"({error_hz(0.0, self.start_c, self.params, lo_hz) - error_hz(30.0, self.start_c, self.params, lo_hz):+.0f} Hz by 30 s)")
         elif self.start_c is not None:
             self.log(f"TX: chip at {self.start_c:.1f} C" + ("" if self.params is None else ", thermal correction off"))
@@ -204,7 +226,12 @@ class ThermalSession(txlink.Session):
                 clipped.append(1)
                 self.log(f"TX: the thermal correction reached the records' limit (+-{REACH_HZ:.0f} Hz from the LO)")
         q = StreamQueue(records, self.th, clip)
-        summary = super().stream(q, target_fill, on_status, stop, **kw)
+        began = time.monotonic()
+        try:
+            summary = super().stream(q, target_fill, on_status, stop, **kw)
+        finally:
+            if self.crystal is not None and self.start_c is not None:
+                self.crystal.sent(self.start_c, time.monotonic() - began, time.monotonic())
         summary["slips"], summary["late"] = summary["late"] >> 8, summary["late"] & 0xFF
         if summary["slips"]:
             self.log(f"TX: bytes went missing on USB {summary['slips']} time(s); the board recovered")

@@ -9,7 +9,7 @@ radio delivers LO minus RF), DC removal, the LO's fine offset, then espdr_fldigi
 the speaker monitor. Transmit: the receive stream is stopped, a transmitter session runs on the same link, then receiving resumes.
 The session reads the chip's temperature first and, with a model file for the board, cancels its thermal drift (thermal_tx).
 A model measured against a tinySA (kind "sa") also corrects the crystal's fixed error in both directions and the receiver's
-drift: its temperature is read after every transmission and then every RX_TEMP_S while nothing is being received.
+drift: its temperature is followed through every transmission and read every RX_TEMP_S while nothing is being received.
 
 Net: while the AFC is locked on a station, where it was heard is kept (its offset from where it would be with both crystals
 exact: the other board's error minus this one's). net() moves this station's receive and transmit together by that much, like
@@ -81,8 +81,7 @@ class Transceiver:
         self.olivia_rx = None                    # olivia_rx.OliviaRx in the Olivia modes
         self.beacon_stop = None                  # threading.Event while a beacon runs
         self.base_ppm = 0.0                      # the crystal's fixed error, from the board's model
-        self.rx_thermal = None                   # the receiver's drift correction (thermal_tx.RxThermal), with an "sa" model
-        self.sent_from = None                    # start temperature of the transmission since the last reading
+        self.rx_thermal = None                   # the receiver's drift correction (thermal_tx.CrystalTemp), with an "sa" model
         self.net_hz = 0.0                        # receive and transmit moved this far from the dial (net)
         self.auto_net = getattr(args, "net", "off") == "auto"
         self.heard = collections.deque(maxlen=400)   # (time, Hz off) while the AFC is locked on a station
@@ -115,13 +114,14 @@ class Transceiver:
         mode = getattr(self.a, "thermal", "auto")
         params = thermal_tx.load_model(self.mac) if mode == "auto" else None
         self.base_ppm = thermal_tx.base_ppm(params)
-        self.rx_thermal = thermal_tx.RxThermal(params) if self.base_ppm else None
+        self.rx_thermal = thermal_tx.CrystalTemp(params) if self.base_ppm else None
         power, real_db = power_tx.setting(self.mac, self.a.power)     # by the board's own power curve, if it has one
         if self.a.power:
             self.log.put(f"{self.a.port}: power {self.a.power:g} dB asked for, {real_db:.1f} dB set")
         t.power_db, t.tone_hz, t.ppm, t.space_hz = power, self.a.tone, self.a.tx_ppm + self.base_ppm, 0.0
         t.set_dial(self.dial_mhz * 1e6, self.a.space_shift)
         t.session = thermal_tx.ThermalSession(self.link, params, log=self.log.put)
+        t.session.crystal = self.rx_thermal
         if params is not None:
             self.log.put(f"{self.a.port}: thermal model {thermal_tx.model_path(self.mac)}"
                          + (f", crystal {self.base_ppm:+.2f} ppm" if self.base_ppm else ""))
@@ -133,8 +133,6 @@ class Transceiver:
         a = self.a
         while not self.stopping.is_set():
             if self.hold.is_set():
-                if self.sending and self.tx_obj.session.start_c is not None:
-                    self.sent_from = self.tx_obj.session.start_c
                 self.idle.set()
                 time.sleep(0.05)
                 continue
@@ -159,8 +157,7 @@ class Transceiver:
     def _read_temperature(self):
         """Reads the chip's temperature for the receiver's correction (only while the link is free: not receiving or sending)."""
         c = self.tx_obj.session.chip_temperature()
-        self.rx_thermal.reading(c, time.monotonic(), self.sent_from)
-        self.sent_from = None
+        self.rx_thermal.reading(c, time.monotonic())
         return c
 
     def _temperature_due(self):

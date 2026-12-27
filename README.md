@@ -142,7 +142,9 @@ on overs it has not seen.
 **Models measured against a tinySA** (kind `sa`, both boards since 2026-12-26). The tinySA Ultra hears every carrier without
 warming up with the boards, so each board's crystal is measured on its own. Such a model corrects three things: the crystal's
 fixed error (-12.6 and -13.4 ppm here, about 30 kHz) in both directions, the transmitter's drift, and the receiver's drift, for
-which the chip's temperature is read after every transmission and then every 30 s while nothing is received. Everything is
+which the crystal's temperature is followed: through a transmission by the model's
+warm-up curve, and otherwise by a reading of the chip's every 30 s while nothing is received (just after sending, the chip is
+several degrees hotter than the crystal). Everything is
 relative to the tinySA's reference. A station that is off by its own crystal's error, such as a beacon, no longer lands near the
 dial by luck: the receiver now sits where the tinySA says the dial is.
 
@@ -194,6 +196,7 @@ even a perfect synthetic signal.
 - Sending and receiving are corrected for each board's crystal and its drift: within 0.5 kHz of the dial from 34-44 C.
 - The beacon sits within 0.2 kHz of 2304.3507 MHz once warm (about 12 kHz high at a cold start, within 1 kHz after 3 minutes).
 - Boards A and B start reliably (18 of 18) since the station's firmware replaced the factory demo in their flash.
+- Auto net: a station 2.5 kHz off lands within 0.1-0.6 kHz of the other, and both then stay put.
 - `--power` follows each board's own measured curve (`power-models/`): -6 and -12 dB asked for gave -6.1 and -11.8 on board B.
   The weakest settings are -17.0 dB (A) and -15.0 dB (B). The output power in dBm is not measured (printed antennas).
 
@@ -201,7 +204,7 @@ even a perfect synthetic signal.
 - Cool starts: 0.4-1.2 kHz off at 30 C. The models need a calibration run from cold (`scripts/cold_start.py`, then refit).
 - All frequencies are relative to the tinySA, which has not been checked against another reference.
 - Why bytes get lost on USB, and what restarted the chips at firmware start, is not known.
-- Auto net and the station window have not been tried on the air with the new corrections.
+- The station window has not been tried on the air with the new corrections.
 
 ## Use
 
