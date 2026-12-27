@@ -1,0 +1,10 @@
+{"note": "Cool starts measured with the tinySA on 2026-12-26 between other tests, no correction: per over the start temperature (C) and [seconds since key-on, Hz from dial + 700 Hz] at 2394.25 MHz. Times are good to about 0.5 s.",
+ "spots": {
+  "C4:9E:7E:07:44:88": [
+   {"start_c": 15.9, "readings": [[0.7, -14508], [3.0, -15250], [5.3, -15727]]},
+   {"start_c": 22.35, "readings": [[0.7, -18973], [3.1, -19658], [5.5, -20033]]},
+   {"start_c": 24.8, "readings": [[0.5, -20733], [2.7, -21195], [5.3, -21544], [8.0, -21910]]},
+   {"start_c": 31.73, "readings": [[0.7, -25169]]}],
+  "C4:9E:7E:08:6F:10": [
+   {"start_c": 10.62, "readings": [[0.7, -19990], [3.0, -20610], [5.3, -21255]]},
+   {"start_c": 22.9, "readings": [[0.7, -27095], [3.1, -27572], [5.5, -27914]]}]}}

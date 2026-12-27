@@ -139,6 +139,21 @@ temperatures throughout and fits both boards together. `thermal_series.py ... PL
 so a check of the models is calibration data as well; `thermal_fit.py --eval` scores the saved models and `--holdout` checks a fit
 on overs it has not seen.
 
+**Models measured against a tinySA** (kind `sa`, both boards since 2026-12-26). The tinySA Ultra hears every carrier without
+warming up with the boards, so each board's crystal is measured on its own. Such a model corrects three things: the crystal's
+fixed error (-12.6 and -13.4 ppm here, about 30 kHz) in both directions, the transmitter's drift, and the receiver's drift, for
+which the chip's temperature is read after every transmission and then every 30 s while nothing is received. Everything is
+relative to the tinySA's reference. A station that is off by its own crystal's error, such as a beacon, no longer lands near the
+dial by luck: the receiver now sits where the tinySA says the dial is.
+
+On the air (20 and 60 s overs from 34-44 C, `captures/thermal/verify_sa1.json`): carriers within 0.5 kHz of the dial by the
+tinySA, moving 150-360 Hz, and the other board hears them within 0.5 kHz too.
+
+To make one: `scripts/thermal_series.py OUT.json COM4 COM5 PLAN off --sa` with the tinySA on USB (tinySA-App disconnected), then
+`scripts/thermal_sa_fit.py OUT.json captures/thermal/spots_sa_20261226.json --save`. Check it with the same recording command and
+`on`, scored by `scripts/thermal_sa_check.py`. `scripts/tinysa_beacon.py` reads a carrier's frequency and level with the tinySA.
+`scripts/thermal_fit.py` makes and scores only the older kind.
+
 ### Decode (`cw_decoder.py`)
 
 The decoder measures the level at the 700 Hz tone every 5 ms, sets its threshold between a peak tracker and the noise floor, and
@@ -172,6 +187,22 @@ even a perfect synthetic signal.
 
 `SETUP-CHECKLIST.md` records every step, measurement and dead end in detail.
 
+## Status (2026-12-26)
+
+**Working, tested on the air with both boards and a tinySA:**
+- Transmissions no longer stop early when a byte is lost on USB: 23 of 23 test overs complete (about half were cut short before).
+- Sending and receiving are corrected for each board's crystal and its drift: within 0.5 kHz of the dial from 34-44 C.
+- The beacon sits within 0.2 kHz of 2304.3507 MHz once warm (about 12 kHz high at a cold start, within 1 kHz after 3 minutes).
+- Boards A and B start reliably (18 of 18) since the station's firmware replaced the factory demo in their flash.
+- `--power` follows each board's own measured curve (`power-models/`): -6 and -12 dB asked for gave -6.1 and -11.8 on board B.
+  The weakest settings are -17.0 dB (A) and -15.0 dB (B). The output power in dBm is not measured (printed antennas).
+
+**Open:**
+- Cool starts: 0.4-1.2 kHz off at 30 C. The models need a calibration run from cold (`scripts/cold_start.py`, then refit).
+- All frequencies are relative to the tinySA, which has not been checked against another reference.
+- Why bytes get lost on USB, and what restarted the chips at firmware start, is not known.
+- Auto net and the station window have not been tried on the air with the new corrections.
+
 ## Use
 
 **Each board as its own transceiver** (recommended): run the station once per board and pick the board in the window that opens.
@@ -182,7 +213,18 @@ Both boards send and receive (half duplex), so they work each other like two sta
 ```
 
 It loads `release/esp32-sdr-trx-trx-decim16.bin`: the esp32-sdr-trx transmitter image, which also contains the receiver, built with
-the decimation-16 change. The board selector lists the ESP boards on USB by port and MAC; only ESP32-S3 boards run this firmware.
+the decimation-16 and lost-byte (`tx-resync-firmware.patch`) changes. The board selector lists the ESP boards on USB by port and MAC; only ESP32-S3 boards run this firmware.
+
+**A board that drops off USB when its firmware starts:** ESP32-S3 boards come with a factory demo in flash that takes over the USB
+port after every restart. Put the station's firmware there instead (it only listens until the PC tells it to send; keep a copy of
+the demo with `read-flash 0 0x1000000 FILE` if you want it back). Plug the board in with BOOT held, then:
+
+```powershell
+.\.venv\Scripts\python.exe -m esptool --chip esp32s3 --port COM4 write-flash --flash-mode dio --flash-freq 80m --flash-size detect 0x0 release/esp32-sdr-trx-trx-decim16-flash.bin
+```
+
+Both boards failed to start now and then with the demo; without it 18 of 18 starts worked. The station still loads its own firmware
+into RAM at every start, so the copy in flash need not be updated with it.
 
 **Without Python:** the same station is built as one executable for Windows (`ESP-Station.exe`) and Linux (`ESP-Station`). Download
 it from the GitHub Actions run, or build it with `packaging/build.py`; see [packaging/README.md](packaging/README.md).
@@ -231,11 +273,14 @@ In both, the window works like this:
 | `scripts/olivia_live_air.py` | On-air check of live Olivia transmit between two boards, both ways |
 | `espdr_fldigi.py` | Receive chain (rtl_tcp client, AFC, demodulator), CW keyer and transmitter control; also an fldigi bridge |
 | `decim16-firmware.patch` | Receiver firmware change: decimation 16 (62.5 ksps) |
+| `tx-resync-firmware.patch` | Transmitter firmware change: a byte lost on USB no longer ends a transmission early; apply after `decim16-firmware.patch` and `beacon/firmware-hooks.patch` |
 | `espdr-windows.patch` | Fixes and additions to the installed `espdr` package for Windows |
 | `beacon/` | Standalone CW beacon firmware (`beacon.c`), its firmware-tree patch, build and flash scripts: see [beacon/README.md](beacon/README.md) |
 | `release/` | esp32-sdr-trx v1.0.0-rc4 release files and the decimation-16 receiver image |
 | `scripts/` | Measurement tools: gain keying test, I/Q capture and analysis, USB throughput |
 | `thermal_tx.py`, `thermal-models/` | Thermal drift correction of the transmitter, and the two boards' models |
+| `power_tx.py`, `power-models/`, `scripts/power_series.py` | Per-board power curves: use and fit, the two boards' curves, and the tinySA recording for them |
+| `scripts/thermal_sa_fit.py`, `scripts/thermal_sa_check.py`, `scripts/tinysa_beacon.py` | The boards' models from a tinySA recording, its scoring, and a carrier reader for the tinySA |
 | `scripts/thermal_series.py`, `scripts/thermal_fit.py` | Calibration recording (both boards take turns) and the joint fit of their models |
 | `scripts/drift_track.py`, `scripts/drift_chart.py` | Drift recording between the boards (carrier offset 4 times a second) and its chart (SVG) |
 | `SETUP-CHECKLIST.md` | Full setup log with every measurement |

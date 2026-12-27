@@ -14,6 +14,15 @@ A model of kind "exp3" is empirical instead: the crystal's offset from idle is s
 temperature, and a transmission adds three warm-up terms (a_i + b_i*x0) * (1 - exp(-t / tau_i)) whose sizes depend on the start
 temperature (x0 degrees from idle). It is easier to pin down from overs that all start within a few degrees than the physical one.
 
+A model of kind "sa" was measured against a tinySA (scripts/thermal_sa_fit.py), which hears a carrier without warming up with the
+boards. It holds the crystal's error as such, s0 + s1*x + s2*x^2 + s3*x^3 at x = chip temperature - 40 C, so it serves both directions:
+the receiver's error is that curve at the chip's temperature, and a transmission follows the same curve while the crystal warms
+from the start temperature towards t_inf. Its fixed part (at the idle temperature) goes into the LO of both directions
+(base_ppm), only the rest into the records.
+
+The session also guards the stream against bytes lost on USB: it marks every record (SYNC) so that the firmware can find the
+alignment again (firmware/src/tx_stream.h), reports how often that happened, and warns when the board stops before the end.
+
 Model files: thermal-models/<chip MAC with dashes>.json (espdr.thermal.DEFAULT names plus fast_hz, fast_tau; or kind "exp3"),
 made by scripts/thermal_fit.py from a scripts/thermal_series.py recording.
 """
@@ -25,6 +34,10 @@ from espdr import thermal, txlink, txmodes
 
 MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "thermal-models")
 REACH_HZ = txmodes.MAX_Q4 * txmodes.Q4_HZ
+SA_HZ = 2394.25e6                                     # the carrier that "sa" models' Hz refer to
+SYNC = np.uint32(0x80 << 24)                          # TX_FLAG_SYNC of protocol/transmit.h; older firmware ignores it
+ENDED_EARLY = 100                                     # summary["reason"] when the board ended a transmission by itself
+txlink.END_REASONS[ENDED_EARLY] = "the board stopped by itself before the end"
 
 
 def model_path(mac):
@@ -32,6 +45,7 @@ def model_path(mac):
 
 
 EXTRA = dict(fast_hz=0.0, fast_tau=3.0)
+SA = ["s0", "s1", "s2", "s3", "t_inf", "w", "tau1", "tau2", "fast_hz", "fast_tau"]
 EXP3 = ["s1", "s2"] + [f"{n}{i}" for i in (1, 2, 3) for n in ("a", "b", "tau")]
 
 
@@ -42,8 +56,9 @@ def load_model(mac):
         return None
     with open(path) as f:
         saved = json.load(f)
-    if saved.get("kind") == "exp3":
-        return dict({k: float(saved[k]) for k in EXP3 + ["idle"]}, kind="exp3")
+    if saved.get("kind") in ("exp3", "sa"):
+        names = EXP3 if saved["kind"] == "exp3" else SA
+        return dict({k: float(saved[k]) for k in names + ["idle"]}, kind=saved["kind"])
     p = dict(thermal.DEFAULT, **EXTRA)
     p.update({k: float(v) for k, v in saved.items() if k in p})
     return p
@@ -51,6 +66,9 @@ def load_model(mac):
 
 def static_hz(temp_c, p, carrier_hz):
     """The crystal's frequency error at a steady chip temperature (a board that is receiving)."""
+    if p.get("kind") == "sa":
+        x = np.asarray(temp_c, float) - 40.0
+        return (p["s0"] + p["s1"] * x + p["s2"] * x ** 2 + p["s3"] * x ** 3) * carrier_hz / SA_HZ
     if p.get("kind") == "exp3":
         x = np.asarray(temp_c, float) - p["idle"]
         return (p["s1"] * x + p["s2"] * x ** 2) * carrier_hz / thermal.REF_HZ
@@ -60,6 +78,11 @@ def static_hz(temp_c, p, carrier_hz):
 
 def error_hz(t, start_c, p, carrier_hz):
     """The predicted frequency error at t seconds after key-on: espdr.thermal's, plus the fast switch-on term (or the exp3 model)."""
+    if p.get("kind") == "sa":
+        t = np.asarray(t, float)
+        done = p["w"] * (1.0 - np.exp(-t / p["tau1"])) + (1.0 - p["w"]) * (1.0 - np.exp(-t / p["tau2"]))
+        fast = p["fast_hz"] * (1.0 - np.exp(-t / p["fast_tau"])) * carrier_hz / SA_HZ
+        return static_hz(start_c + (p["t_inf"] - start_c) * done, p, carrier_hz) + fast
     if p.get("kind") == "exp3":
         t = np.asarray(t, float)
         x0 = start_c - p["idle"]
@@ -71,10 +94,49 @@ def error_hz(t, start_c, p, carrier_hz):
     return e
 
 
+def base_ppm(p):
+    """The crystal's error at the board's idle temperature, for the LO of both directions ("sa" models; the others don't know it)."""
+    return float(static_hz(p["idle"], p, 1e6)) if p and p.get("kind") == "sa" else 0.0
+
+
+def correction(p, start_c, t, carrier_hz):
+    """What a station with model p adds to the carrier t seconds after key-on, in Hz ("sa": the LO's part included)."""
+    ref = 0.0 if p.get("kind") == "sa" else error_hz(0.0, p["idle"], p, carrier_hz)
+    return ref - error_hz(t, start_c, p, carrier_hz)
+
+
+class RxThermal:
+    """The receiver's drift from its error at idle, by an "sa" model and the chip's temperature, read now and then.
+
+    About DIE_SHARE of what a transmission heats the chip by is gone within 5 s and never reaches the crystal, so a reading right
+    after a transmission is taken without it. The rest fades slowly (COOL_S) until the next reading."""
+    DIE_SHARE = 0.2
+    COOL_S = 400.0
+
+    def __init__(self, params):
+        self.p = params
+        self.temp = None
+        self.t = 0.0
+
+    def reading(self, temp_c, t, tx_start_c=None):
+        """A temperature read at time t; tx_start_c: the start temperature of the transmission that ended just before."""
+        if tx_start_c is not None:
+            temp_c = temp_c - self.DIE_SHARE * max(0.0, temp_c - tx_start_c)
+        self.temp, self.t = temp_c, t
+
+    def shift_hz(self, t, carrier_hz):
+        """How far the receiver's LO is from where base_ppm puts it, at time t."""
+        if self.temp is None:
+            return 0.0
+        idle = self.p["idle"]
+        now = self.temp if self.temp < idle else idle + (self.temp - idle) * np.exp(-(t - self.t) / self.COOL_S)
+        return float(static_hz(now, self.p, carrier_hz) - static_hz(idle, self.p, carrier_hz))
+
+
 class IdleThermal(thermal.Thermal):
     """espdr.thermal.Thermal, with the correction zero for a board that starts at its idle temperature and has not warmed yet."""
     def __init__(self, start_c, rate, carrier_hz, params):
-        super().__init__(start_c, rate, carrier_hz, params if params.get("kind") != "exp3" else dict(thermal.DEFAULT))
+        super().__init__(start_c, rate, carrier_hz, params if params.get("kind") not in ("exp3", "sa") else dict(thermal.DEFAULT))
         self.p = params
         self.ref_hz = error_hz(0.0, params["idle"], params, carrier_hz)
 
@@ -83,20 +145,27 @@ class IdleThermal(thermal.Thermal):
         return self.ref_hz - error_hz(t, self.start_c, self.p, self.carrier_hz)
 
 
-class CorrectedQueue:
-    """What Session.stream reads records from: passes the items of `q` through, with the thermal correction applied in order."""
+class StreamQueue:
+    """What Session.stream reads records from: passes the items of `q` through in order, with the thermal correction `th` (if any)
+    applied and the sync flag set. `ended` tells whether the end of the transmission has been read."""
     def __init__(self, q, th, on_clip):
         self.q, self.th, self.on_clip = q, th, on_clip
+        self.ended = False
 
     def get_nowait(self):
         item = self.q.get_nowait()
-        if item is None or not len(item):
+        if item is None:
+            self.ended = True
+            return None
+        if not len(item):
             return item
-        out = self.th.apply(np.asarray(item, dtype=np.uint32))
-        q4 = (out & 0xFFFF).astype(np.uint16).view(np.int16)
-        if np.abs(q4).max() >= txmodes.MAX_Q4:
-            self.on_clip()
-        return out
+        out = np.asarray(item, dtype=np.uint32)
+        if self.th is not None:
+            out = self.th.apply(out)
+            q4 = (out & 0xFFFF).astype(np.uint16).view(np.int16)
+            if np.abs(q4).max() >= txmodes.MAX_Q4:
+                self.on_clip()
+        return out | SYNC
 
     def __getattr__(self, name):                      # qsize, empty, ... as the original queue
         return getattr(self.q, name)
@@ -127,16 +196,22 @@ class ThermalSession(txlink.Session):
             self.log(f"TX: chip at {self.start_c:.1f} C" + ("" if self.params is None else ", thermal correction off"))
         super().configure(lo_hz, rate, drift_hz, limit_s)
 
-    def stream(self, records, *args, **kw):
-        if self.th is None:
-            return super().stream(records, *args, **kw)
+    def stream(self, records, target_fill=8000, on_status=None, stop=None, **kw):
         clipped = []
 
         def clip():
             if not clipped:
                 clipped.append(1)
                 self.log(f"TX: the thermal correction reached the records' limit (+-{REACH_HZ:.0f} Hz from the LO)")
-        return super().stream(CorrectedQueue(records, self.th, clip), *args, **kw)
+        q = StreamQueue(records, self.th, clip)
+        summary = super().stream(q, target_fill, on_status, stop, **kw)
+        summary["slips"], summary["late"] = summary["late"] >> 8, summary["late"] & 0xFF
+        if summary["slips"]:
+            self.log(f"TX: bytes went missing on USB {summary['slips']} time(s); the board recovered")
+        if summary["reason"] == 0 and not q.ended and not (stop is not None and stop.is_set()):
+            summary["reason"] = ENDED_EARLY
+            self.log("TX: STOPPED EARLY: the board ended the transmission by itself. Your call sign may not have gone out; send it again.")
+        return summary
 
 
 def save_model(mac, params):

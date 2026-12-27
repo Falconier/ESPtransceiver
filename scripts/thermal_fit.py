@@ -136,6 +136,8 @@ best = None
 if evaluate:                                                    # the saved models as they are; only d is fitted
     saved = {b: thermal_tx.load_model(macs[b]) for b in "AB"}
     kind = saved["A"].get("kind", "physical")
+    if "sa" in (kind, saved["B"].get("kind")):
+        sys.exit("the saved models were measured with a tinySA: score them with scripts/thermal_sa_check.py on a --sa recording")
     if kind == "exp3":
         NAMES = thermal_tx.EXP3
         free = [f"{b}_{n}" for b in "AB" for n in NAMES] + DN
