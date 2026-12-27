@@ -152,7 +152,8 @@ On the air (20 and 60 s overs from 34-44 C, `captures/thermal/verify_sa1.json`):
 tinySA, moving 150-360 Hz, and the other board hears them within 0.5 kHz too.
 
 To make one: `scripts/thermal_series.py OUT.json COM4 COM5 PLAN off --sa` with the tinySA on USB (tinySA-App disconnected), then
-`scripts/thermal_sa_fit.py OUT.json captures/thermal/spots_sa_20261226.json --save`. Check it with the same recording command and
+`scripts/thermal_sa_fit.py OUT.json captures/thermal/spots_sa_20261226.json captures/thermal/cold_sa_*.json --save` (the files spelled out
+on Windows). `scripts/thermal_solo.py` records one board with the tinySA alone, e.g. a cold start. Check it with the same recording command and
 `on`, scored by `scripts/thermal_sa_check.py`. `scripts/tinysa_beacon.py` reads a carrier's frequency and level with the tinySA.
 `scripts/thermal_fit.py` makes and scores only the older kind.
 
@@ -195,15 +196,18 @@ even a perfect synthetic signal.
 - Transmissions no longer stop early when a byte is lost on USB: 23 of 23 test overs complete (about half were cut short before).
 - Sending and receiving are corrected for each board's crystal and its drift: within 0.5 kHz of the dial from 34-44 C.
 - The beacon sits within 0.2 kHz of 2304.3507 MHz once warm (about 12 kHz high at a cold start, within 1 kHz after 3 minutes).
-- Boards A and B start reliably (18 of 18) since the station's firmware replaced the factory demo in their flash.
+- With the station's firmware in place of the factory demo in their flash, boards A and B come back by themselves after a restart.
 - Auto net: a station 2.5 kHz off lands within 0.1-0.6 kHz of the other, and both then stay put.
 - `--power` follows each board's own measured curve (`power-models/`): -6 and -12 dB asked for gave -6.1 and -11.8 on board B.
   The weakest settings are -17.0 dB (A) and -15.0 dB (B). The output power in dBm is not measured (printed antennas).
 
 **Open:**
-- Cool starts: 0.4-1.2 kHz off at 30 C. The models need a calibration run from cold (`scripts/cold_start.py`, then refit).
+- Cold starts: the models now include one from 19 C (A) and 12 C (B). By those recordings the correction leaves at most 0.5 kHz on A
+  and 1.2 kHz on B (0.5 kHz on its 3 minute over). Not tried on the air with the correction on, and B rests on a single cold run.
 - All frequencies are relative to the tinySA, which has not been checked against another reference.
-- Why bytes get lost on USB, and what restarted the chips at firmware start, is not known.
+- Why bytes get lost on USB is not known.
+- A board sometimes drops off USB when the station loads its firmware, mostly in the first minutes after it was plugged in. Wait a
+  minute or two and start again. Once plugged in for longer, 28 of 28 starts worked, warm or after 25 minutes of rest.
 - The station window has not been tried on the air with the new corrections.
 
 ## Use
@@ -226,7 +230,7 @@ the demo with `read-flash 0 0x1000000 FILE` if you want it back). Plug the board
 .\.venv\Scripts\python.exe -m esptool --chip esp32s3 --port COM4 write-flash --flash-mode dio --flash-freq 80m --flash-size detect 0x0 release/esp32-sdr-trx-trx-decim16-flash.bin
 ```
 
-Both boards failed to start now and then with the demo; without it 18 of 18 starts worked. The station still loads its own firmware
+This makes a board that drops off come back by itself; it does not cure the drop itself (see Status). The station still loads its own firmware
 into RAM at every start, so the copy in flash need not be updated with it.
 
 **Without Python:** the same station is built as one executable for Windows (`ESP-Station.exe`) and Linux (`ESP-Station`). Download

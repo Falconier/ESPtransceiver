@@ -1,0 +1,7 @@
+22:46:43 TX: spaces go -12000 Hz (the other way would leave the records' reach)
+22:46:43 TX: dial 2394.250000 MHz, LO 2394.235382 MHz nominal, dial offset +14618 Hz
+B (COM5): 12.3 C
+22:49:52 TX: off (finished; underruns 0, tone 700 Hz)
+[ 189.1 s] over 1/2: 180 s from 12.4 C, tinySA 253, ended 0, slips 0
+22:52:21 TX: off (finished; underruns 0, tone 700 Hz)
+[ 338.0 s] over 2/2: 120 s from 33.0 C, tinySA 169, ended 0, slips 0
