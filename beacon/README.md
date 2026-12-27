@@ -162,7 +162,8 @@ above the noise when averaged over a second (about 17 dB in the station's 65 ms 
   three, the rest partial), but not its CW. The CW decoder looks at about 200 Hz of audio, which leaves this signal around 6 dB
   above the noise; Olivia decodes below the noise. Filtered to +-25 Hz offline, the CW ID did stand clear by about 10 dB, so a
   narrowband CW decoder could get it; the station does not have one yet.
-- **The beacon's frequency:** corrected for the board's crystal (`BEACON_CRYSTAL_PPB`), it sits within 0.2 kHz of the dial once warm.
+- **The beacon's frequency:** corrected for the board's crystal (`BEACON_CRYSTAL_PPB`), it was within 0.2 kHz of the dial once warm on
+  the evening it was set, and 1.0-1.1 kHz high the next morning. The correction is fixed: it does not follow the temperature.
   From a cold start it begins about 12 kHz high and is within 1 kHz after 3 minutes (measured with a tinySA,
   `captures/beacon_warmup_20261226.csv`). The station's AFC searches +-16 kHz around the dial.
 
