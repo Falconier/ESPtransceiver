@@ -195,8 +195,8 @@ even a perfect synthetic signal.
 **Working, tested on the air with both boards and a tinySA:**
 - Transmissions no longer stop early when a byte is lost on USB: 23 of 23 test overs complete (about half were cut short before).
 - Sending and receiving are corrected for each board's crystal and its drift: within 0.5 kHz of the dial from 34-44 C.
-- The beacon, once warm, was within 0.2 kHz of 2304.3507 MHz on the evening it was set and 1.0-1.1 kHz high the next morning, steady
-  to about 0.1 kHz over an hour. A cold start begins about 12 kHz high and is within 1 kHz of the warm frequency after 3 minutes.
+- The beacon corrects its own temperature drift: from a cold start (chip at 24 C) within 0.4 kHz of 2304.3507 MHz from the first carrier
+  on, and within 0.1 kHz after 6 minutes. With a fixed correction it began up to 12 kHz high and was 1 kHz high the next morning.
 - With the station's firmware in place of the factory demo in their flash, boards A and B come back by themselves after a restart.
 - Auto net: a station 2.5 kHz off lands within 0.1-0.6 kHz of the other, and both then stay put.
 - `--power` follows each board's own measured curve (`power-models/`): -6 and -12 dB asked for gave -6.1 and -11.8 on board B.
@@ -207,7 +207,8 @@ even a perfect synthetic signal.
   and 1.2 kHz on B (0.5 kHz on its 3 minute over). Not tried on the air with the correction on, and B rests on a single cold run.
 - All frequencies are relative to the tinySA, which has not been checked against another reference. Boards A and B heard the beacon
   about 0.5 kHz lower than the tinySA did the next morning: either its reference moved or the boards' corrections are off by that much.
-- The beacon has only a fixed correction, none for temperature, which is the likely (unproven) cause of its overnight shift.
+- The beacon's correction has not been checked over a day yet. With its crystal at about 5-14 C (a very cold start) the carrier is up to
+  3.2 kHz off until it has warmed: that was only tested by forcing the case, not on a real start with the final firmware.
 - Why bytes get lost on USB is not known.
 - A board sometimes drops off USB when the station loads its firmware, mostly in the first minutes after it was plugged in. Wait a
   minute or two and start again. Once plugged in for longer, 28 of 28 starts worked, warm or after 25 minutes of rest.
@@ -291,6 +292,7 @@ In both, the window works like this:
 | `thermal_tx.py`, `thermal-models/` | Thermal drift correction of the transmitter, and the two boards' models |
 | `power_tx.py`, `power-models/`, `scripts/power_series.py` | Per-board power curves: use and fit, the two boards' curves, and the tinySA recording for them |
 | `scripts/thermal_sa_fit.py`, `scripts/thermal_sa_check.py`, `scripts/tinysa_beacon.py` | The boards' models from a tinySA recording, its scoring, and a carrier reader for the tinySA |
+| `scripts/beacon_temp.py`, `scripts/beacon_temp_fit.py` | Records the beacon's temperature and frequency, and fits its temperature correction |
 | `scripts/beacon_watch.py` | Logs the beacon on the tinySA and on listening boards side by side |
 | `scripts/thermal_series.py`, `scripts/thermal_fit.py` | Calibration recording (both boards take turns) and the joint fit of their models |
 | `scripts/drift_track.py`, `scripts/drift_chart.py` | Drift recording between the boards (carrier offset 4 times a second) and its chart (SVG) |
