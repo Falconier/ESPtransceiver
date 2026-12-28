@@ -19,6 +19,10 @@
  * Between elements the carrier drops to the weakest gain code (only ~18 dB down) and moves BEACON_SPACE_HZ away, as the
  * station's "Shift carrier in spaces" option does.
  *
+ * The crystal drifts with temperature by several kHz. The chip's sensor is read throughout, the crystal's temperature follows it with
+ * a lag, and the carrier is corrected once a second by the board's measured curve (BEACON_TEMP). Every second a line goes out over
+ * USB for scripts/beacon_temp.py: chip and crystal temperature in 1/1000 degrees C, and the crystal error corrected for, in ppb.
+ *
  * Transmitting needs an amateur licence that covers the frequency. Put your own call sign in BEACON_TEXT.
  */
 #include <stdbool.h>
@@ -47,7 +51,28 @@
 #define BEACON_TONE_HZ 700 /* the carrier sits this far above the dial */
 #endif
 #ifndef BEACON_CRYSTAL_PPB
-#define BEACON_CRYSTAL_PPB (-17410) /* this board's crystal error when warm, in parts per billion (measured with a tinySA); 0 for an unmeasured board */
+#define BEACON_CRYSTAL_PPB (-17410) /* with BEACON_TEMP 0: the crystal's fixed error in parts per billion; 0 for an unmeasured board */
+#endif
+#ifndef BEACON_TEMP
+#define BEACON_TEMP 1 /* 1: correct the crystal's error by its temperature, with the curve below (measured on our board: use 0 on any other) */
+#endif
+/* The error in ppb at x = crystal temperature - 40 C: C0 + C1 x + C2 x^2 / 10^3 + C3 x^3 / 10^6, straight on outside the measured range. */
+#ifndef BEACON_TEMP_C0
+#define BEACON_TEMP_C0 (-16700)
+#define BEACON_TEMP_C1 (-74)
+#define BEACON_TEMP_C2 (3923)
+#define BEACON_TEMP_C3 (-1050)
+#define BEACON_TEMP_MIN_C 10
+#define BEACON_TEMP_MAX_C 57
+#endif
+/* The crystal follows the chip in two parts: BEACON_LAG_SHARE percent of it with the first time constant, the rest with the second. */
+#ifndef BEACON_CHIP_ABOVE_MC
+#define BEACON_CHIP_ABOVE_MC 0 /* how far the chip's sensor stays above the crystal while transmitting, in 1/1000 degrees C */
+#endif
+#ifndef BEACON_LAG1_S
+#define BEACON_LAG1_S 21
+#define BEACON_LAG2_S 121
+#define BEACON_LAG_SHARE 47
 #endif
 #ifndef BEACON_WPM
 #define BEACON_WPM 20
@@ -77,9 +102,6 @@
 #define LED_LEVEL 40 /* LED brightness, 0 .. 255 */
 #endif
 
-/* What the chip has to be told, by its own clock, to be on the dial. */
-#define CHIP_DIAL_HZ ((uint32_t)(((uint64_t)BEACON_DIAL_HZ * 1000000000u + (1000000000 + BEACON_CRYSTAL_PPB) / 2) / (1000000000 + BEACON_CRYSTAL_PPB)))
-
 #define RATE 8000u                     /* updates per second, as the station's transmitter uses */
 #define CPU_HZ 240000000u
 #define TICK_CYCLES (CPU_HZ / RATE)
@@ -87,10 +109,12 @@
 #define BUTTON_TICKS (RATE / 20)       /* 50 ms debounce */
 #define LONG_PRESS_TICKS (RATE * 3 / 2) /* a press this long pauses or resumes; shorter ones change the mode */
 #define BOOT_GPIO 0
+#define REACH_MARGIN 90 /* 2.6 kHz: more than a crystal moves in one period, except in the first minute */
 #define MAX_Q4 ((TX_MAX_STEPS - 2) * 16) /* the reach of an offset, two steps inside the chip's clamp (as the host keeps it) */
 
 _Static_assert(BEACON_DIAL_HZ >= TX_MIN_HZ + 5000u && BEACON_DIAL_HZ <= TX_MAX_HZ - 5000u, "the dial is outside the transmitter's band");
 _Static_assert(BEACON_CRYSTAL_PPB >= -50000 && BEACON_CRYSTAL_PPB <= 50000, "a crystal is off by a few ten ppm at most");
+_Static_assert(BEACON_TEMP_MIN_C < BEACON_TEMP_MAX_C && BEACON_LAG1_S >= 5 && BEACON_LAG2_S >= 5, "the temperature model's settings");
 _Static_assert(BEACON_PEAK_CODE >= TX_GAIN_STRONGEST && BEACON_PEAK_CODE <= TX_GAIN_WEAKEST, "gain codes are 64 .. 127");
 _Static_assert(BEACON_WPM >= 5 && BEACON_WPM <= 40, "5 .. 40 WPM");
 _Static_assert(BEACON_MODE >= 0 && BEACON_MODE <= 2, "modes are 0 CW, 1 Olivia, 2 both");
@@ -312,11 +336,132 @@ static void build_ramp(void)
     }
 }
 
+/* ---- the crystal's temperature and error ------------------------------------------------------------------------ */
+
+static int32_t crystal_ppb = BEACON_CRYSTAL_PPB;    /* the crystal's error now */
+static int32_t chip_uc, lag1_uc, lag2_uc;           /* the chip's temperature and the crystal's two parts, in 1/10^6 degrees C */
+static uint32_t temp_sum, temp_count, temp_phase;
+static uint64_t temp_time;
+static bool temp_known;
+
+#define TSENS_REG 0x60008850u                       /* APB_SARADC_APB_TSENS_CTRL: bits 0..7 value, 8 ready, 24 dump */
+#define TEMP_EVERY (RATE / 125)                     /* ticks per reading */
+
+static int32_t curve_ppb(int32_t mc)                /* the curve at mc / 1000 degrees C, inside the measured range */
+{
+    const int64_t x = mc - 40000;
+    int64_t y = (int64_t)BEACON_TEMP_C3 * x / 1000;
+    y = (y + (int64_t)BEACON_TEMP_C2 * 1000) * x / 1000;
+    y = (y + (int64_t)BEACON_TEMP_C1 * 1000000) * x / 1000;
+    return (int32_t)(BEACON_TEMP_C0 + y / 1000000);
+}
+
+static int32_t error_ppb(int32_t mc)
+{
+    const int32_t lo = BEACON_TEMP_MIN_C * 1000, hi = BEACON_TEMP_MAX_C * 1000;
+    if (mc < lo)
+        return curve_ppb(lo) + (int32_t)((int64_t)(curve_ppb(lo + 1000) - curve_ppb(lo)) * (mc - lo) / 1000);
+    if (mc > hi)
+        return curve_ppb(hi) + (int32_t)((int64_t)(curve_ppb(hi) - curve_ppb(hi - 1000)) * (mc - hi) / 1000);
+    return curve_ppb(mc);
+}
+
+static int32_t crystal_mc(void)
+{
+    return (int32_t)(((int64_t)lag1_uc * BEACON_LAG_SHARE + (int64_t)lag2_uc * (100 - BEACON_LAG_SHARE)) / 100000);
+}
+
+static int32_t follow(int32_t from, int32_t to, uint32_t ms, uint32_t tau_ms)
+{
+    return ms >= tau_ms ? to : from + (int32_t)((int64_t)(to - from) * ms / tau_ms);
+}
+
+/* Takes the mean of `count` raw readings (range 2 of the sensor) as the chip's temperature now. */
+static void temp_take(uint32_t sum, uint32_t count)
+{
+    const uint64_t now = timer_ticks();
+    const int32_t uc = (int32_t)((int64_t)sum * 438600 / count) - 20520000;
+    if (uc < -30000000 || uc > 100000000)
+        return;
+    chip_uc = uc;
+    if (!temp_known) {
+        lag1_uc = lag2_uc = uc;
+        temp_known = true;
+    } else {
+        const uint32_t ms = (uint32_t)((now - temp_time) / 16000u);
+        const int32_t to = uc - BEACON_CHIP_ABOVE_MC * 1000;
+        lag1_uc = follow(lag1_uc, to, ms, BEACON_LAG1_S * 1000u);
+        lag2_uc = follow(lag2_uc, to, ms, BEACON_LAG2_S * 1000u);
+    }
+    temp_time = now;
+    if (BEACON_TEMP)
+        crystal_ppb = error_ppb(crystal_mc());
+}
+
+/* Powers the sensor up and takes a first reading (1.3 ms). Also after the transmitter's set-up, which uses the same converter. */
+static void temp_start(void)
+{
+    temp_take(radio_tx_temp(2) & 0xFFFFFFu, 16);
+    temp_sum = temp_count = temp_phase = 0;
+}
+
+static char *put_number(char *p, int32_t v)
+{
+    char digits[11];
+    unsigned n = 0;
+    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v;
+    if (v < 0)
+        *p++ = '-';
+    do
+        digits[n++] = (char)('0' + u % 10);
+    while (u /= 10);
+    while (n)
+        *p++ = digits[--n];
+    return p;
+}
+
+static void report(void)
+{
+    char line[48], *p = line;
+    *p++ = 'T';
+    *p++ = ' ';
+    p = put_number(p, chip_uc / 1000);
+    *p++ = ' ';
+    p = put_number(p, crystal_mc());
+    *p++ = ' ';
+    p = put_number(p, crystal_ppb);
+    *p++ = '\r';
+    *p++ = '\n';
+    serial_try_write(line, (size_t)(p - line)); /* dropped when nobody reads */
+}
+
+/* Once per tick, without waiting: a reading every 8 ms. Returns true once a second, when the crystal's error is up to date. */
+static bool temp_tick(void)
+{
+    if (temp_phase % TEMP_EVERY == 0)
+        REG(TSENS_REG) |= 1u << 24;
+    else if (temp_phase % TEMP_EVERY == TEMP_EVERY / 2) {
+        const uint32_t v = REG(TSENS_REG);
+        REG(TSENS_REG) = v & ~(1u << 24);
+        if (v & (1u << 8)) {
+            temp_sum += v & 0xFF;
+            temp_count++;
+        }
+    }
+    if (++temp_phase < RATE)
+        return false;
+    if (temp_count)
+        temp_take(temp_sum, temp_count);
+    temp_sum = temp_count = temp_phase = 0;
+    report();
+    return true;
+}
+
 /* ---- frequency plan -------------------------------------------------------------------------------------------- */
 
 static int32_t lo_word(uint32_t hz) { return (int32_t)(((uint64_t)hz * 65536u + 15000000u) / 30000000u) - 32 * 65536; }
 
-/* The LO nearest the dial whose PLL word has its low byte in 48 .. 207, so that offsets never carry (txlink.choose_lo). */
+/* The LO nearest `hz` whose PLL word has its low byte in 48 .. 207, so that offsets never carry (txlink.choose_lo). */
 static uint32_t choose_lo(uint32_t hz)
 {
     hz = (hz + 50u) / 100u * 100u;
@@ -332,10 +477,17 @@ static uint32_t choose_lo(uint32_t hz)
 
 static int64_t div_round(int64_t a, int64_t b) { return a >= 0 ? (a + b / 2) / b : -((-a + b / 2) / b); }
 
+/* What the chip has to be told, by its own clock, to be on the dial. */
+static uint32_t chip_dial(void)
+{
+    const uint32_t clock = (uint32_t)(1000000000 + crystal_ppb);
+    return (uint32_t)(((uint64_t)BEACON_DIAL_HZ * 1000000000u + clock / 2) / clock);
+}
+
 /* Offset of `hz_above_dial` against the programmed LO, in records' units of 1/16 PLL step (30 MHz / 2^20 = 28.6 Hz). */
 static int32_t q4_of(uint32_t word, int32_t hz_above_dial)
 {
-    int64_t off = (int64_t)CHIP_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word) + (int64_t)hz_above_dial * 65536;
+    int64_t off = (int64_t)chip_dial() * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word) + (int64_t)hz_above_dial * 65536;
     return (int32_t)div_round(off * 16, 30000000);
 }
 
@@ -343,33 +495,51 @@ static int32_t q4_of(uint32_t word, int32_t hz_above_dial)
  * the records' 28.6 Hz steps, so the records carry the remainder forward and each tone's average frequency is exact. */
 static int64_t q4_fine(uint32_t word, int32_t hz16_above_dial)
 {
-    int64_t off = ((int64_t)CHIP_DIAL_HZ * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word)) * 16
+    int64_t off = ((int64_t)chip_dial() * 65536 - (int64_t)30000000 * (32 * 65536 + (int64_t)word)) * 16
                   + (int64_t)hz16_above_dial * 65536;              /* Hz * 2^20 */
     return div_round(off * 65536, 30000000);
 }
 
 static int32_t q4_mark, q4_space;
-static uint32_t tx_word;                                          /* the PLL word of the prepared transmitter */
+static uint32_t tx_word, tx_lo;                                   /* the PLL word of the prepared transmitter, and its LO */
+static int32_t space_hz;                                          /* the shift in spaces, up or down */
+static int32_t pull_q4;                                           /* how far everything is moved to stay inside the reach */
+
+static bool in_reach(int32_t q4, int32_t margin) { return q4 <= MAX_Q4 - margin && q4 >= margin - MAX_Q4; }
+
+/* Puts the carrier where the crystal's error now asks for. The usable LOs have a gap of 44 kHz every 117 kHz, and its middle is up to
+ * 3.5 kHz out of the offsets' reach. A crystal colder than about 14 C can put the carrier there: it then goes out as near as it can (the Olivia
+ * tones together, to keep their spacing) until the crystal has warmed past it. */
+static void retune(void)
+{
+    const int32_t lowest = (int32_t)(q4_fine(tx_word, OLIVIA_FIRST_HZ16) >> 16),
+                  highest = (int32_t)(q4_fine(tx_word, OLIVIA_FIRST_HZ16 + 15 * OLIVIA_SPACING_HZ16) >> 16) + 1;
+    pull_q4 = highest > MAX_Q4 ? MAX_Q4 - highest : lowest < -MAX_Q4 ? -MAX_Q4 - lowest : 0;
+    q4_mark = q4_of(tx_word, BEACON_TONE_HZ) + pull_q4;
+    q4_space = q4_of(tx_word, BEACON_TONE_HZ + space_hz) + pull_q4;
+}
+
+/* An Olivia tone's target for play(). */
+static int64_t tone_target(int32_t hz16_above_dial) { return q4_fine(tx_word, hz16_above_dial) + ((int64_t)pull_q4 << 16); }
 
 /* Programs the LO and prepares the transmitter (carrier still off). */
 static bool prepare(void)
 {
-    uint32_t lo = choose_lo(CHIP_DIAL_HZ), word = 0;
+    uint32_t lo = choose_lo(chip_dial() + BEACON_TONE_HZ), word = 0;
     if (!lo || radio_tx_set(TX_OP_LO, lo / 100u) != CTL_OK)
         return false;
     if (radio_tx_begin(&word) != CTL_OK)
         return false;
     tx_word = word;
-    q4_mark = q4_of(word, BEACON_TONE_HZ);
-    q4_space = q4_mark;
-    if (BEACON_SPACE_HZ) { /* the LO can sit ~15 kHz from the dial: shift whichever way stays inside the reach */
-        int32_t up = q4_of(word, BEACON_TONE_HZ + BEACON_SPACE_HZ), down = q4_of(word, BEACON_TONE_HZ - BEACON_SPACE_HZ);
-        q4_space = up <= MAX_Q4 && up >= -MAX_Q4 ? up : down;
+    tx_lo = lo;
+    /* the LO can sit ~15 kHz from the dial: shift the spaces whichever way stays inside the reach */
+    space_hz = BEACON_SPACE_HZ;
+    retune();
+    if (!in_reach(q4_space, 0)) {
+        space_hz = -BEACON_SPACE_HZ;
+        retune();
     }
-    const int32_t olivia_lo = (int32_t)(q4_fine(word, OLIVIA_FIRST_HZ16) >> 16),
-                  olivia_hi = (int32_t)(q4_fine(word, OLIVIA_FIRST_HZ16 + 15 * OLIVIA_SPACING_HZ16) >> 16) + 1;
-    if (q4_mark > MAX_Q4 || q4_mark < -MAX_Q4 || q4_space > MAX_Q4 || q4_space < -MAX_Q4 || olivia_lo < -MAX_Q4 ||
-        olivia_hi > MAX_Q4) {
+    if (!in_reach(q4_mark, 0) || !in_reach(q4_space, 0)) {
         radio_tx_key_off();
         return false;
     }
@@ -402,6 +572,8 @@ static unsigned tick(void)
         next_tick = cpu_cycles();
     while ((int32_t)(cpu_cycles() - next_tick) < 0) {}
     next_tick += TICK_CYCLES;
+    if (temp_tick() && keyed)
+        retune();
     return button_event();
 }
 
@@ -415,6 +587,7 @@ static void key_on(void)
         fail_forever();
     keyed = tuned_once = true;
     level = 0; /* the chip keys on at the weakest gain */
+    temp_start();
 }
 
 static void key_off(void)
@@ -429,6 +602,10 @@ static void key_off(void)
  * button event that ended it early, or BUTTON_NONE. */
 static unsigned cw_period(void)
 {
+    /* Warming up can move the crystal so far that the carrier or the spaces come near the end of the offsets' reach: then start
+     * from an LO that suits the temperature now. */
+    if (keyed && (!in_reach(q4_mark, REACH_MARGIN) || !in_reach(q4_space, REACH_MARGIN)) && choose_lo(chip_dial() + BEACON_TONE_HZ) != tx_lo)
+        key_off();
     key_on();
     bool lit = level > 0;
     led_mode(mode, lit ? BRIGHT : DIM);
@@ -478,7 +655,7 @@ static unsigned olivia_period(void)
     }
     key_on();
     led_mode(mode, BRIGHT);
-    int64_t rem = 0, target = q4_fine(tx_word, OLIVIA_CENTER_HZ16);
+    int64_t rem = 0, target = tone_target(OLIVIA_CENTER_HZ16); /* the correction moves on with every symbol */
     for (uint32_t n = 0; n < BEACON_OLIVIA_LEAD_S * RATE; n++) {
         if ((ev = tick()))
             return ev;
@@ -489,7 +666,7 @@ static unsigned olivia_period(void)
     const volatile uint32_t *words = olivia_words; /* instruction RAM: whole-word reads */
     for (unsigned i = 0; i < OLIVIA_SYMBOLS; i++) {
         const unsigned tone = (words[i / 8] >> (4 * (i % 8))) & 15;
-        target = q4_fine(tx_word, OLIVIA_FIRST_HZ16 + (int32_t)tone * OLIVIA_SPACING_HZ16);
+        target = tone_target(OLIVIA_FIRST_HZ16 + (int32_t)tone * OLIVIA_SPACING_HZ16);
         for (uint32_t n = 0; n < OLIVIA_SYMBOL_TICKS; n++) {
             if ((ev = tick()))
                 return ev;
@@ -561,6 +738,7 @@ void app_main(void)
     /* Hold-off before the radio is set up: amber blinks once a second (a check of the CPU clock too), the mode's colour shows
      * dimly in between. A short press of BOOT here changes the mode, a long one starts paused. */
     bool pause = false;
+    temp_start();
     next_tick = cpu_cycles();
     for (uint32_t t = 0; t < BEACON_HOLDOFF_S * RATE; t++) {
         if (t % RATE == 0)
@@ -577,6 +755,7 @@ void app_main(void)
     LED_WHITE(); /* calibrating the radio */
     if (radio_init() != ESP_RADIO_OK)
         fail_forever();
+    temp_start();
 
     for (unsigned count = 0;; count++) {
         if (pause) {

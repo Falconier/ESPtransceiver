@@ -73,8 +73,13 @@ itself, not over USB.
   frequency is exact (31.25 Hz spacing on a 28.6 Hz record grid), as the station's `olivia.tx_records()` does. The carrier goes off
   between Olivia IDs. In the "both" mode it also goes off for 4 s before each Olivia ID: an Olivia receiver locks onto a *new*
   steady tone, and the lead tone would otherwise continue the CW carrier at the same frequency.
-- **No session limit:** the PC-driven transmitter stops after 600 s, but the beacon does not. Expect the frequency to drift by
-  kHz while the chip warms up after power-on. The station's receiver follows that drift.
+- **No session limit:** the PC-driven transmitter stops after 600 s, but the beacon does not. Uncorrected, the
+  frequency would drift by up to 14 kHz while the chip warms up after power-on.
+- **Temperature correction:** the chip's sensor is read 125 times a second while transmitting. The crystal warms more slowly than the
+  chip, so its temperature is followed with two time constants, and once a second the carrier is moved by the board's measured
+  curve. When a warm-up moves it near the end of the offsets' reach, the next CW period starts from a new LO setting. The usable LO
+  settings have a gap: with this board's crystal between about 5 and 14 °C the carrier goes out up to 3.2 kHz off until it has warmed
+  past it. Once a second a line `T chip crystal ppb` goes out over USB (temperatures in 1/1000 °C).
 - **Boot from flash:** the image holds RAM segments only and sits at flash address 0, where the ROM loads it directly, without
   ESP-IDF's second-stage bootloader. The upstream firmware was written for loading into RAM through download mode, which leaves
   the chip prepared in ways a flash boot does not. The firmware now does that set-up itself (in `platform.c`, part of `firmware-hooks.patch`, except the button):
@@ -101,7 +106,9 @@ beacon/build.sh BEACON_DEFS="-DBEACON_WPM=15 -DBEACON_PERIOD_S=60 -DBEACON_DIAL_
 |---|---|---|
 | `BEACON_TEXT` | `"DE W4DQB/EXP"` | the ID (letters, digits, `/ ? . , =`) |
 | `BEACON_DIAL_HZ` | `2304350000u` | receiver dial (USB), 2300.005–2449.995 MHz |
-| `BEACON_CRYSTAL_PPB` | `-17410` | the board's crystal error when warm, in parts per billion, as measured on our beacon board with a tinySA; `0` for an unmeasured board |
+| `BEACON_TEMP` | `1` | temperature correction with the curve below it in `beacon.c`. The curve belongs to our beacon board: **use `0` on any other**, or measure its own |
+| `BEACON_TEMP_C0`-`C3`, `BEACON_LAG...` | measured | the curve and the crystal's lag, as `scripts/beacon_temp_fit.py` prints them |
+| `BEACON_CRYSTAL_PPB` | `-17410` | with `BEACON_TEMP` `0`: the crystal's fixed error in parts per billion; `0` for an unmeasured board |
 | `BEACON_TONE_HZ` | `700` | how far above the dial the carrier sits |
 | `BEACON_WPM` | `20` | speed (5–40) |
 | `BEACON_PERIOD_S` | `30` | one ID per period. The ID plus 2 s must fit, or the LED blinks blue |
@@ -148,6 +155,23 @@ power cycle the board beacons again. To make it quiet at power-up, erase the fla
 .venv/Scripts/python.exe -m esptool --chip esp32s3 --port COM17 erase-flash
 ```
 
+## Measure a board's temperature curve
+
+This needs a tinySA Ultra on USB (tinySA-App disconnected). Record a few starts from different temperatures, then fit them:
+
+```bash
+.venv/Scripts/python.exe scripts/beacon_temp.py COM17 captures/cold.csv 420
+.venv/Scripts/python.exe scripts/beacon_temp_fit.py captures/beacon_temp_warm.csv captures/beacon_temp_cold2.csv captures/beacon_temp_cold3.csv captures/beacon_temp_test1.csv
+```
+
+The second command, with these recordings, gives the settings in `beacon.c`. Start each recording right after the beacon starts. Check the result on a
+start that was not fitted: a good fit alone proved misleading here (0.2 kHz on its own recordings, 1.4 kHz on the next start).
+
+**A USB reset leaves the carrier on:** resetting into the loader (esptool's `usb-reset`, or loading an image into RAM) stops the program but
+not the transmitter, which goes on without an ID until the radio is set up again. To silence the board, reset it fully first
+(`--after watchdog-reset`), then enter the loader during the 5 s hold-off. `captures/beacon_temp_cold1.csv` was recorded after such a carrier had
+warmed the chip, and is not used for the fit.
+
 ## Receiving it from a distance
 
 Tested with the beacon about 30 m (100 ft) away, through two walls, in a tree: one of the station boards picked it up about 20 dB
@@ -162,10 +186,9 @@ above the noise when averaged over a second (about 17 dB in the station's 65 ms 
   three, the rest partial), but not its CW. The CW decoder looks at about 200 Hz of audio, which leaves this signal around 6 dB
   above the noise; Olivia decodes below the noise. Filtered to +-25 Hz offline, the CW ID did stand clear by about 10 dB, so a
   narrowband CW decoder could get it; the station does not have one yet.
-- **The beacon's frequency:** corrected for the board's crystal (`BEACON_CRYSTAL_PPB`), it was within 0.2 kHz of the dial once warm on
-  the evening it was set, and 1.0-1.1 kHz high the next morning. The correction is fixed: it does not follow the temperature.
-  From a cold start it begins about 12 kHz high and is within 1 kHz after 3 minutes (measured with a tinySA,
-  `captures/beacon_warmup_20261226.csv`). The station's AFC searches +-16 kHz around the dial.
+- **The beacon's frequency:** with the temperature correction, a cold start (chip at 24 °C) that the curve was not fitted to stayed within
+  0.4 kHz of where it belongs from the first carrier on, and within 0.1 kHz after 6 minutes (tinySA, `captures/beacon_temp_test2.csv`).
+  With the fixed correction before, it began up to 12 kHz high and was 1.0-1.1 kHz high on another day. The station's AFC searches +-16 kHz around the dial.
 
 ```bash
 .venv/Scripts/python.exe espdr_trx_tk.py --dial 2304.350 --rx-gain 40 --rx-shift 2 --call <your call sign>
@@ -176,7 +199,7 @@ Then pick Olivia 16/500 in the window (or CW when the beacon is close). To check
 
 ## Limits
 
-- The image's data area is 8 KB and is nearly full (8127 bytes). A much longer ID table or new strings may not fit.
+- The image's data area is 8 KB and is nearly full (8135 bytes). A much longer ID table or new strings may not fit.
 - The power and spurious emissions are not measured, only estimated (see the main README).
 - Flash boot was tested on one board (16 MB quad flash, 8 MB PSRAM). The flash set-up is DIO at 80 MHz; a board with octal flash
   may need other settings.
