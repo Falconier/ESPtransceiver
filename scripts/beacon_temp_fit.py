@@ -32,7 +32,10 @@ def load(path):
     error_ppb = rows[:, 1] / TARGET * 1e9 + rows[:, 5]
     # what a reading's neighbours say, to leave out the ones taken while the ID was being keyed
     med = np.array([np.median(error_ppb[max(0, i - 3):i + 4]) for i in range(len(rows))])
-    keep = np.abs(error_ppb - med) < 60 + 0.5 * np.abs(np.gradient(med)) if len(rows) > 1 else np.zeros(len(rows), bool)
+    keep = np.zeros(len(rows), bool)
+    if len(rows) > 1:                                            # the drift from one reading to the next, by time: some rows are left out above
+        drift = np.gradient(med, rows[:, 0]) * np.median(np.diff(rows[:, 0]))
+        keep = np.abs(error_ppb - med) < 60 + 0.5 * np.abs(drift)
     if keep.sum() < 3:
         print(f"{path}: skipped, only {keep.sum()} usable readings", flush=True)
         return None
