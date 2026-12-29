@@ -29,13 +29,13 @@ def load(path):
     if os.path.exists(path + ".lo"):                             # recordings from before the beacon reported its changes have none
         for change in list(csv.reader(open(path + ".lo")))[1:]:
             rows = rows[np.abs(rows[:, 0] - float(change[0])) > CHANGE_S]
-    if len(rows) < 3:
-        print(f"{path}: skipped, only {len(rows)} usable readings", flush=True)
-        return None
     error_ppb = rows[:, 1] / TARGET * 1e9 + rows[:, 5]
     # what a reading's neighbours say, to leave out the ones taken while the ID was being keyed
     med = np.array([np.median(error_ppb[max(0, i - 3):i + 4]) for i in range(len(rows))])
-    keep = np.abs(error_ppb - med) < 60 + 0.5 * np.abs(np.gradient(med))
+    keep = np.abs(error_ppb - med) < 60 + 0.5 * np.abs(np.gradient(med)) if len(rows) > 1 else np.zeros(len(rows), bool)
+    if keep.sum() < 3:
+        print(f"{path}: skipped, only {keep.sum()} usable readings", flush=True)
+        return None
     return dict(path=path, t=rows[keep, 0], e=error_ppb[keep], tt=temps[:, 0], chip=temps[:, 1], crystal=temps[:, 2], dropped=int((~keep).sum()))
 
 
