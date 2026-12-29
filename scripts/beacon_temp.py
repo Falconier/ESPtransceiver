@@ -50,6 +50,8 @@ def main():
                 line = ser.readline().decode("ascii", "replace").split()
                 if len(line) == 4 and line[0] == "T":
                     temps.append((time.monotonic() - t0, int(line[1]) / 1000, int(line[2]) / 1000, int(line[3])))
+                elif len(line) == 3 and line[0] == "L":
+                    print(f"{time.monotonic() - t0:.1f} s: new LO {int(line[1]) / 1000:.3f} MHz, carrier off for {int(line[2]) / 1000:.1f} ms", flush=True)
             except (serial.SerialException, ValueError):
                 ser = None
                 time.sleep(0.2)
