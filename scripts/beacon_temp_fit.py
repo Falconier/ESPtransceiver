@@ -5,21 +5,30 @@
 The model is the firmware's: the crystal starts at the chip's first reading and then follows (chip temperature - ABOVE) in two parts with
 the time constants LAG1 and LAG2; its error is a cubic in its temperature. Carriers heard in the first seconds are left out: they
 are not the beacon's own (after a reset over USB the chip keeps sending the last one until the radio is set up again). --score: recordings that are only scored, not fitted.
+Readings taken in the gap between usable LOs, or while the LO changed (REC.csv.lo), are left out too: the carrier is then not where the
+correction asks for, so it does not show the crystal's error. Firmware from before those changes stayed off longer, to the end of its
+30 s period: do not fit such a start (captures/beacon_temp_cold_20261228.csv).
 """
 import csv
+import os
 import sys
 
 import numpy as np
 from scipy.optimize import least_squares
 
 TARGET = 2304.3507e6
+GAP_PPB = (-11900, -9000)                                        # corrections that put the beacon's carrier in the gap of usable LOs
+CHANGE_S = 2.0                                                   # readings this near a change of the LO are not used
 RADIO_ON_S = 7.0                                                 # carriers heard before this (hold-off, radio set-up) are not used
 
 
 def load(path):
     rows = np.array([[float(x) for x in r] for r in list(csv.reader(open(path)))[1:]])
     temps = np.array([[float(x) for x in r] for r in list(csv.reader(open(path + ".temps")))[1:]])
-    rows = rows[rows[:, 0] > RADIO_ON_S]
+    rows = rows[(rows[:, 0] > RADIO_ON_S) & ((rows[:, 5] < GAP_PPB[0]) | (rows[:, 5] > GAP_PPB[1]))]
+    if os.path.exists(path + ".lo"):                             # recordings from before the beacon reported its changes have none
+        for change in list(csv.reader(open(path + ".lo")))[1:]:
+            rows = rows[np.abs(rows[:, 0] - float(change[0])) > CHANGE_S]
     error_ppb = rows[:, 1] / TARGET * 1e9 + rows[:, 5]
     # what a reading's neighbours say, to leave out the ones taken while the ID was being keyed
     med = np.array([np.median(error_ppb[max(0, i - 3):i + 4]) for i in range(len(rows))])

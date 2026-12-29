@@ -6,7 +6,7 @@ The beacon reports, once a second over USB: chip temperature, crystal temperatur
 corrects for. Every tinySA reading (about 3 s) becomes one row; the crystal's real error is the reading's offset plus the error corrected
 for, whatever the beacon was correcting at the time. --load first loads an image into the beacon's RAM (the flash is not
 touched), so that the recording holds its start. Readings of the ID's spaces (12 kHz off and weak) are left out.
-A file OUT.csv.temps holds every report. scripts/beacon_temp_fit.py turns the recordings into the settings of beacon.c.
+A file OUT.csv.temps holds every report, OUT.csv.lo every change of the LO within a period (seconds, new LO in kHz, carrier off in us). scripts/beacon_temp_fit.py turns the recordings into the settings of beacon.c.
 """
 import argparse
 import csv
@@ -36,7 +36,7 @@ def main():
         from espdr import board
         board.load_ram(board.TX, native=True, image=a.load, port=a.port, log=lambda m: None)
     t0 = time.monotonic()
-    temps, stop = [], threading.Event()
+    temps, changes, stop = [], [], threading.Event()
 
     def reports():
         ser = None
@@ -51,7 +51,8 @@ def main():
                 if len(line) == 4 and line[0] == "T":
                     temps.append((time.monotonic() - t0, int(line[1]) / 1000, int(line[2]) / 1000, int(line[3])))
                 elif len(line) == 3 and line[0] == "L":
-                    print(f"{time.monotonic() - t0:.1f} s: new LO {int(line[1]) / 1000:.3f} MHz, carrier off for {int(line[2]) / 1000:.1f} ms", flush=True)
+                    changes.append((round(time.monotonic() - t0, 1), int(line[1]), int(line[2])))
+                    print("%.1f s: new LO %d kHz, carrier off for %d us" % changes[-1], flush=True)
             except (serial.SerialException, ValueError):
                 ser = None
                 time.sleep(0.2)
@@ -88,6 +89,8 @@ def main():
         th.join(3)
         with open(a.out + ".temps", "w", newline="", encoding="utf-8") as g:
             csv.writer(g).writerows([["seconds", "chip_c", "crystal_c", "corrected_ppb"]] + [[round(x[0], 1), *x[1:]] for x in temps])
+        with open(a.out + ".lo", "w", newline="", encoding="utf-8") as g:
+            csv.writer(g).writerows([["seconds", "lo_khz", "off_us"]] + changes)
         for cmd in ("rbw auto", f"sweep {sweep[0]} {sweep[1]} {sweep[2] if len(sweep) > 2 else ''}", "resume"):
             sa.ask(cmd)
     print(f"{n} readings, {len(temps)} reports")
