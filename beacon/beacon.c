@@ -505,11 +505,17 @@ static uint32_t tx_word, tx_lo;                                   /* the PLL wor
 static int32_t space_hz;                                          /* the shift in spaces, up or down */
 static int32_t pull_q4;                                           /* how far everything is moved to stay inside the reach */
 
+static bool better_lo;                                            /* the carrier is pulled, and another LO is now clearly nearer */
+
 static bool in_reach(int32_t q4, int32_t margin) { return q4 <= MAX_Q4 - margin && q4 >= margin - MAX_Q4; }
+
+static int32_t lo_distance(uint32_t lo, uint32_t hz) { return lo > hz ? (int32_t)(lo - hz) : (int32_t)(hz - lo); }
 
 /* Puts the carrier where the crystal's error now asks for. The usable LOs have a gap of 44 kHz every 117 kHz, and its middle is up to
  * 3.5 kHz out of the offsets' reach. A crystal colder than about 14 C can put the carrier there: it then goes out as near as it can (the Olivia
- * tones together, to keep their spacing) until the crystal has warmed past it. */
+ * tones together, to keep their spacing) until the crystal has warmed past it. A cold crystal moves several kHz in a period, away from the LO
+ * it started with: better_lo then asks for a change to the one on the gap's other side, once that is 1 kHz nearer (so that it can't flip back
+ * and forth). */
 static void retune(void)
 {
     const int32_t lowest = (int32_t)(q4_fine(tx_word, OLIVIA_FIRST_HZ16) >> 16),
@@ -517,6 +523,11 @@ static void retune(void)
     pull_q4 = highest > MAX_Q4 ? MAX_Q4 - highest : lowest < -MAX_Q4 ? -MAX_Q4 - lowest : 0;
     q4_mark = q4_of(tx_word, BEACON_TONE_HZ) + pull_q4;
     q4_space = q4_of(tx_word, BEACON_TONE_HZ + space_hz) + pull_q4;
+    better_lo = false;
+    if (pull_q4) {
+        const uint32_t want = chip_dial() + BEACON_TONE_HZ;
+        better_lo = lo_distance(choose_lo(want), want) + 1000 < lo_distance(tx_lo, want);
+    }
 }
 
 /* An Olivia tone's target for play(). */
@@ -598,6 +609,20 @@ static void key_off(void)
     level = 0;
 }
 
+/* "L", the new LO in kHz and how long the change took in microseconds. */
+static void report_lo(uint32_t us)
+{
+    char line[40], *p = line;
+    *p++ = 'L';
+    *p++ = ' ';
+    p = put_number(p, (int32_t)(tx_lo / 1000u));
+    *p++ = ' ';
+    p = put_number(p, (int32_t)us);
+    *p++ = '\r';
+    *p++ = '\n';
+    serial_try_write(line, (size_t)(p - line));
+}
+
 /* One CW period: a word space, the ID, then the carrier to the period's end (the schedule fills the period exactly). Returns the
  * button event that ended it early, or BUTTON_NONE. */
 static unsigned cw_period(void)
@@ -607,15 +632,26 @@ static unsigned cw_period(void)
     if (keyed && (!in_reach(q4_mark, REACH_MARGIN) || !in_reach(q4_space, REACH_MARGIN)) && choose_lo(chip_dial() + BEACON_TONE_HZ) != tx_lo)
         key_off();
     key_on();
-    bool lit = level > 0;
+    bool lit = level > 0, moving = false;
     led_mode(mode, lit ? BRIGHT : DIM);
     for (unsigned i = 0; i < segments; i++) {
         const bool down = schedule[i].down;
         for (uint32_t n = schedule[i].ticks; n; n--) {
             unsigned ev = tick();
-            if (down && level < RAMP)
+            /* A better LO is taken with the key up (60 ms): in the ID's next gap between letters, or in a break of the steady carrier. */
+            moving = better_lo && (moving || ((!down || i == segments - 1) && n > RATE / 8));
+            if (moving && level == 0) {
+                const uint64_t from = timer_ticks();
+                key_off();
+                key_on();
+                const uint32_t us = (uint32_t)((timer_ticks() - from) / 16u), late = us / (1000000u / RATE);
+                report_lo(us);
+                n -= late < n ? late : n - 1; /* the gap keeps its length */
+                moving = false;
+            }
+            if (down && !moving && level < RAMP)
                 level++;
-            else if (!down && level > 0)
+            else if ((!down || moving) && level > 0)
                 level--;
             radio_tx_key_update(ramp_shifted[level] ? q4_space : q4_mark, ramp_code[level]);
             if (down != lit) { /* the LED follows the key; its ~30 us write fits inside this tick */

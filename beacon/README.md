@@ -78,8 +78,11 @@ itself, not over USB.
 - **Temperature correction:** the chip's sensor is read 125 times a second while transmitting. The crystal warms more slowly than the
   chip, so its temperature is followed with two time constants, and once a second the carrier is moved by the board's measured
   curve. When a warm-up moves it near the end of the offsets' reach, the next CW period starts from a new LO setting. The usable LO
-  settings have a gap: with this board's crystal between about 5 and 14 °C the carrier goes out up to 3.2 kHz off until it has warmed
-  past it. Once a second a line `T chip crystal ppb` goes out over USB (temperatures in 1/1000 °C).
+  settings have a gap: with this board's crystal between about 5 and 14 °C the carrier goes out up to about 3.5 kHz off until it has warmed
+  past it. The crystal warms through the gap within a period, so as soon as the LO on its other side is clearly nearer the beacon changes to
+  it, in a gap between two letters of the ID or in a 60 ms break of the carrier. (Before, it kept the first LO for the whole period: a real
+  start at 8 °C went out up to 9.2 kHz low for 30 s, `captures/beacon_temp_cold_20261228.csv`.) Once a second a line `T chip crystal ppb`
+  goes out over USB (temperatures in 1/1000 °C), and at each such change a line `L` with the new LO in kHz and the break in µs.
 - **Boot from flash:** the image holds RAM segments only and sits at flash address 0, where the ROM loads it directly, without
   ESP-IDF's second-stage bootloader. The upstream firmware was written for loading into RAM through download mode, which leaves
   the chip prepared in ways a flash boot does not. The firmware now does that set-up itself (in `platform.c`, part of `firmware-hooks.patch`, except the button):
@@ -188,6 +191,9 @@ above the noise when averaged over a second (about 17 dB in the station's 65 ms 
   narrowband CW decoder could get it; the station does not have one yet.
 - **The beacon's frequency:** with the temperature correction, a cold start (chip at 24 °C) that the curve was not fitted to stayed within
   0.4 kHz of where it belongs from the first carrier on, and within 0.1 kHz after 6 minutes (tinySA, `captures/beacon_temp_test2.csv`).
+  A start at 8 °C, colder than any the curve was fitted to, was 1.5 kHz low after 35 s, 0.9 kHz after 2 minutes and 0.4 kHz once warm.
+  With the LO change within the period, a second one at 9 °C was 4.8 kHz low at first, changed LO after 4 s, and then stayed within 1.3 kHz:
+  1.1 kHz low after 35 s, 0.6 kHz after 2 minutes and 0.2 kHz once warm (`captures/beacon_temp_cold2_20261228.csv`).
   With the fixed correction before, it began up to 12 kHz high and was 1.0-1.1 kHz high on another day. The station's AFC searches +-16 kHz around the dial.
 
 ```bash
