@@ -29,6 +29,9 @@ def load(path):
     if os.path.exists(path + ".lo"):                             # recordings from before the beacon reported its changes have none
         for change in list(csv.reader(open(path + ".lo")))[1:]:
             rows = rows[np.abs(rows[:, 0] - float(change[0])) > CHANGE_S]
+    if len(rows) < 3:
+        print(f"{path}: skipped, only {len(rows)} usable readings", flush=True)
+        return None
     error_ppb = rows[:, 1] / TARGET * 1e9 + rows[:, 5]
     # what a reading's neighbours say, to leave out the ones taken while the ID was being keyed
     med = np.array([np.median(error_ppb[max(0, i - 3):i + 4]) for i in range(len(rows))])
@@ -75,7 +78,9 @@ def solve(recs, p):
 def main():
     args = sys.argv[1:]
     k = args.index("--score") if "--score" in args else len(args)
-    recs, held = [load(p) for p in args[:k]], [load(p) for p in args[k + 1:]]
+    recs, held = ([r for r in map(load, paths) if r] for paths in (args[:k], args[k + 1:]))
+    if not recs:
+        sys.exit("nothing to fit")
     lo, hi = [0, 5, 60, 0.0], [20, 60, 900, 1.0]
     best = min((least_squares(lambda p: solve(recs, p)[1], p0, bounds=(lo, hi), x_scale=[5, 20, 200, 0.5])
                 for p0 in ([3, 10, 120, .3], [8, 30, 200, .5], [2, 50, 400, .7], [10, 15, 600, .5])), key=lambda r: r.cost)
