@@ -208,8 +208,8 @@ even a perfect synthetic signal.
 - All frequencies are relative to the tinySA, which has not been checked against another reference. Boards A and B heard the beacon
   about 0.5 kHz lower than the tinySA did the next morning: either its reference moved or the boards' corrections are off by that much.
 - The beacon's correction has not been checked over a day yet. A real start at 8 C was up to 9.2 kHz low for its first 30 s, then 1.5 kHz
-  low, and 0.4 kHz low once warm. The first 30 s are fixed (at most about 3.5 kHz by calculation, plus the curve's error), tested by forcing
-  the case but not on another real start that cold. The rest is the temperature curve, which needs more starts at such temperatures.
+  low, and 0.4 kHz low once warm. With the first 30 s fixed, a second start at 9 C was 4.8 kHz low until the LO changed after 4 s, then within
+  1.3 kHz, and 0.2 kHz low once warm. The rest is the temperature curve, which needs more starts at such temperatures.
 - Why bytes get lost on USB is not known.
 - A board sometimes drops off USB when the station loads its firmware, mostly in the first minutes after it was plugged in. Wait a
   minute or two and start again. Once plugged in for longer, 28 of 28 starts worked, warm or after 25 minutes of rest.

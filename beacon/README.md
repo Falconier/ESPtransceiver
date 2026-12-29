@@ -192,6 +192,8 @@ above the noise when averaged over a second (about 17 dB in the station's 65 ms 
 - **The beacon's frequency:** with the temperature correction, a cold start (chip at 24 °C) that the curve was not fitted to stayed within
   0.4 kHz of where it belongs from the first carrier on, and within 0.1 kHz after 6 minutes (tinySA, `captures/beacon_temp_test2.csv`).
   A start at 8 °C, colder than any the curve was fitted to, was 1.5 kHz low after 35 s, 0.9 kHz after 2 minutes and 0.4 kHz once warm.
+  With the LO change within the period, a second one at 9 °C was 4.8 kHz low at first, changed LO after 4 s, and then stayed within 1.3 kHz:
+  1.1 kHz low after 35 s, 0.6 kHz after 2 minutes and 0.2 kHz once warm (`captures/beacon_temp_cold2_20261228.csv`).
   With the fixed correction before, it began up to 12 kHz high and was 1.0-1.1 kHz high on another day. The station's AFC searches +-16 kHz around the dial.
 
 ```bash
